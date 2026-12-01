@@ -1034,12 +1034,7 @@ impl Repository {
         self.merge_with("rebase", request, services::rebase)
     }
 
-    fn merge_with(
-        &self,
-        op: &str,
-        request: &MergeRequest,
-        run: MergeRun,
-    ) -> Result<MergeReport> {
+    fn merge_with(&self, op: &str, request: &MergeRequest, run: MergeRun) -> Result<MergeReport> {
         let detail = Some(request.into.clone());
         let result = (|| {
             let _writer = self.lock_writer();
