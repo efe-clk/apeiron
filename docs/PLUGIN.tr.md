@@ -49,19 +49,23 @@ Bir eklenti, dışa verdiği arayüze göre üç türden biridir; `plugin add` o
 
 ### 2.2 Kancalar
 
-`describe()` adı, sürümü, açıklamayı, çağrıldığı olayları ve izinlerini verir. `check(settings, event, ref-name, changes)` uyarılar ya da durdurmak için bir gerekçe döndürür; `settings`, kullanıcının `apeiron plugin settings <name> <text>` ile verdiği metindir, örneğin haber verilecek bir adres; yoksa boştur. İki olay vardır:
+`describe()` adı, sürümü, açıklamayı, çağrıldığı olayları ve izinlerini verir. `check(settings, event, ref-name, changes)` uyarılar ya da durdurmak için bir gerekçe döndürür; `settings`, kullanıcının `apeiron plugin settings <name> <text>` ile verdiği metindir, örneğin haber verilecek bir adres; yoksa boştur. Altı olay vardır:
 
 | Olay | Ne zaman | Durdurma gerekçesi |
 | --- | --- | --- |
 | `backup` | Snapshot kaydedildikten sonra, ref ilerlemeden önce | Yedeği durdurur (aşağıda) |
 | `backup-done` | Ref ilerledikten sonra | Bir uyarı olur: "the plugin … failed after the backup"; yedek geçerli kalır |
+| `import` | İçe aktarılan arşiv kaydedildikten sonra, ref ilerlemeden önce | İçe aktarmayı durdurur: "the plugin … stopped the import: …" |
+| `import-done` | Ref ilerledikten sonra | Bir uyarı olur; içe aktarma geçerli kalır |
+| `merge` | Bir birleştirme, cherry-pick ya da rebase snapshot'larını kaydettikten sonra, ref ilerlemeden önce; ileri sarmada da | Onu durdurur: "the plugin … stopped the merge: …" |
+| `merge-done` | Ref ilerledikten sonra | Bir uyarı olur; birleştirme geçerli kalır |
 
 1. Bir yedek snapshot'ını kaydeder, sonra `backup`'ın her kancasına, ad sırasıyla, eklediği, değiştirdiği ya da sildiği her yolu; eklenen ya da değişen, en fazla 1 MiB'lık her dosyanın yeni içeriğiyle, toplamda 64 MiB'a kadar gösterir.
 2. Uyarılar, eklentinin adıyla `plugin` uyarıları olarak yedeğin uyarılarına eklenir; CLI çıkış kodu 3 ile biter.
 3. Durdurma gerekçesi yedeği `conflict` hatasıyla bitirir: "the plugin … stopped the backup: …". Ref ilerlemez; kaydedilen veriyi bir sonraki çöp toplama siler.
 4. Çöken ya da süresi dolan bir kanca da yedeği durdurur: çalışamayan bir denetim geçilmiş sayılmaz. Eklentiyi kaldırmak yedeklerin yeniden geçmesini sağlar.
 
-CLI'ın, arka plan hizmetinin ve web arayüzünün yedeklerinin hepsi kancaları çalıştırır. Senkron turları, birleştirmeler, içe aktarmalar ve push'lar çalıştırmaz.
+CLI'ın, arka plan hizmetinin ve web arayüzünün yedeklerinin hepsi kancaları çalıştırır; içe aktarmalar ile CLI'ın, API'nin ve incelemelerin birleştirmeleri, cherry-pick'leri ve rebase'leri de çalıştırır. Bir içe aktarma ya da birleştirme, kendi olaylarıyla yedekle aynı adımlardan geçer; gösterdiği değişiklikler ref'in bulunduğu yerden olanlardır. Senkron turları ve push'lar kancaları çalıştırmaz.
 
 `backup` kancası, örneğin parola içeren dosyaları yedeklerin dışında tutabilir ya da büyük kayıt dosyaları için uyarabilir. Bir ana makineye ulaşma izni olan (§3.1) bir `backup-done` kancası bir entegrasyondur: her yedekten bir sohbet hizmetine ya da bir izleme aracına haber verebilir. Bunun dışında her eklenti gibi yalnızca kendisine verileni görür (§3).
 
@@ -130,7 +134,7 @@ SHA-256, dosyanın indekstekiyle aynı olduğunu güvenceye alır, indeksin dür
 | Konu | Nerede |
 | --- | --- |
 | Satır satır metin birleştirme ve bir farkı göstermek | Metin eklentisi ([TEXT.tr.md](TEXT.tr.md)) |
-| `backup` ve `backup-done` dışındaki olayların kancaları | Daha sonra, kullanımları ortaya çıktıkça |
+| Senkron turlarının ve push'ların kancaları | Daha sonra, kullanımları ortaya çıktıkça; bir senkron turu yalnızca bir cihazın yedeklediğini yazar, bir push da zaten gösterilmiş snapshot'ları kopyalar |
 | Eklenti olarak Git | Planlanmadı; ADR-049 ([DECISIONS.tr.md](DECISIONS.tr.md)) |
 
 ## 8. Crate'ler
@@ -138,6 +142,6 @@ SHA-256, dosyanın indekstekiyle aynı olduğunu güvenceye alır, indeksin dür
 | Crate | Görev | Durum |
 | --- | --- | --- |
 | `apeiron-plugin` | Wasmtime üzerinde eklenti ortamı: kurma, listeleme, kaldırma, birleştirme çağrıları, içe aktarıcılar, kancalar ve mağaza | Tamamlandı |
-| `apeiron-services` | Çatışma kopyası oluşturmadan önce bir tür sürücüsüne sorar; bir yedek ref'ini ilerletmeden önce kancaları, `import` içinde içe aktarıcıları çalıştırır | Tamamlandı |
+| `apeiron-services` | Çatışma kopyası oluşturmadan önce bir tür sürücüsüne sorar; bir yedek, içe aktarma ya da birleştirme ref'ini ilerletmeden önce ve sonra kancaları, `import` içinde içe aktarıcıları çalıştırır | Tamamlandı |
 | `apeiron` | Eklenti işlemleri ve `merge` ile `sync` içinde eklentiler (API.tr.md §8.3) | Tamamlandı |
 | `apeiron-cli` | `apeiron plugin` | Tamamlandı |

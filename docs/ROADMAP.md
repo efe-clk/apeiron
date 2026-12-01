@@ -157,7 +157,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 1 | `restore --overwrite` ([CLI.md](CLI.md) §8) | Done |
 | 2 | Legal holds on the Retention page ([ARCHIVE.md](ARCHIVE.md) §6) | Done |
 | 3 | Importing RAR archives ([CLI.md](CLI.md) §4.2) | Done |
-| 4 | Hooks of more events ([PLUGIN.md](PLUGIN.md) §7) | Waiting |
+| 4 | Hooks of more events ([PLUGIN.md](PLUGIN.md) §7) | Done: `import` and `merge` |
 | 5 | AWS profiles, single sign-on and instance roles; Google Cloud service account files ([KEYS.md](KEYS.md) §4) | Waiting |
 | 6 | Single Logout of SAML ([IDENTITY.md](IDENTITY.md) §7) | Waiting |
 | 7 | Required approvals and comments on one line ([REVIEW.md](REVIEW.md) §5) | Waiting |

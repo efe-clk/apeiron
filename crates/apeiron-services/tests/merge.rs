@@ -61,7 +61,7 @@ impl Setup {
             host: None,
             dry_run,
         };
-        merge(&mut self.repo, &options, merger).unwrap()
+        merge(&mut self.repo, &options, merger, None).unwrap()
     }
 
     /// Every file of the snapshot `name` points to, with its content.
@@ -235,7 +235,7 @@ fn unrelated_histories_merge_without_losing_anything() {
         dry_run: false,
     };
     assert!(matches!(
-        merge(&mut s.repo, &options, None),
+        merge(&mut s.repo, &options, None, None),
         Err(Error::NotFound(_))
     ));
 }
@@ -362,7 +362,7 @@ fn a_cherry_pick_brings_one_snapshot_s_changes() {
             host: None,
             dry_run,
         };
-        cherry_pick(&mut s.repo, &options, None).unwrap()
+        cherry_pick(&mut s.repo, &options, None, None).unwrap()
     };
     let preview = pick(&mut s, true);
     assert_eq!(preview.action, MergeAction::Picked);
@@ -407,7 +407,7 @@ fn a_cherry_pick_keeps_both_versions_of_a_file_changed_on_both_sides() {
         host: None,
         dry_run: false,
     };
-    let out = cherry_pick(&mut s.repo, &options, None).unwrap();
+    let out = cherry_pick(&mut s.repo, &options, None, None).unwrap();
     assert_eq!(out.action, MergeAction::Picked);
     assert_eq!(out.conflicts.len(), 1);
     assert_eq!(
@@ -437,9 +437,9 @@ fn a_rebase_puts_the_branch_s_snapshots_on_top_of_the_other() {
         host: None,
         dry_run,
     };
-    let preview = rebase(&mut s.repo, &options(true), None).unwrap();
+    let preview = rebase(&mut s.repo, &options(true), None, None).unwrap();
     assert_eq!(preview.action, MergeAction::Rebased);
-    let out = rebase(&mut s.repo, &options(false), None).unwrap();
+    let out = rebase(&mut s.repo, &options(false), None, None).unwrap();
     assert_eq!(out.action, MergeAction::Rebased);
     assert!(out.conflicts.is_empty());
     assert_eq!(
@@ -453,7 +453,9 @@ fn a_rebase_puts_the_branch_s_snapshots_on_top_of_the_other() {
     assert_eq!(below.time, s.repo.read_snapshot(&one).unwrap().time);
     // Main can now move forward to it, and a second rebase changes nothing.
     assert_eq!(
-        rebase(&mut s.repo, &options(false), None).unwrap().action,
+        rebase(&mut s.repo, &options(false), None, None)
+            .unwrap()
+            .action,
         MergeAction::UpToDate
     );
     assert_eq!(

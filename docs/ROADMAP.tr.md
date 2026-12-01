@@ -157,7 +157,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 1 | `restore --overwrite` ([CLI.tr.md](CLI.tr.md) §8) | Tamamlandı |
 | 2 | Saklama sayfasında yasal saklama kilitleri ([ARCHIVE.tr.md](ARCHIVE.tr.md) §6) | Tamamlandı |
 | 3 | RAR arşivlerini içe aktarma ([CLI.tr.md](CLI.tr.md) §4.2) | Tamamlandı |
-| 4 | Daha çok olayın kancaları ([PLUGIN.tr.md](PLUGIN.tr.md) §7) | Bekliyor |
+| 4 | Daha çok olayın kancaları ([PLUGIN.tr.md](PLUGIN.tr.md) §7) | Tamamlandı: `import` ve `merge` |
 | 5 | AWS profilleri, tek oturum açma ve sunucu rolleri; Google Cloud servis hesabı dosyaları ([KEYS.tr.md](KEYS.tr.md) §4) | Bekliyor |
 | 6 | SAML ile tek oturum kapatma ([IDENTITY.tr.md](IDENTITY.tr.md) §7) | Bekliyor |
 | 7 | Zorunlu onaylar ve tek satıra yorum ([REVIEW.tr.md](REVIEW.tr.md) §5) | Bekliyor |

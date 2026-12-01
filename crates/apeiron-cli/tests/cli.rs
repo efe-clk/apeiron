@@ -739,6 +739,10 @@ fn importer_and_hook_plugins_work_in_import_and_backup() {
     assert_eq!(imported["plugin"], "test-importer", "{imported}");
     assert_eq!(imported["files"], 2);
     assert!(ok(&["ls", "mail", "inbox"]).contains("2.txt"));
+    // A branch with a secret, made before the hook is there.
+    let leak = s.root.join("leak.lines");
+    fs::write(&leak, "key.txt=SECRET\n").unwrap();
+    ok(&["import", leak.to_str().unwrap(), "--ref", "leak"]);
 
     let hook = fixture("fixture-hook", "test_hook");
     let out = ok(&["plugin", "add", hook.to_str().unwrap()]);
@@ -762,6 +766,23 @@ fn importer_and_hook_plugins_work_in_import_and_backup() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.contains("the plugin test-hook stopped the backup: .env holds a secret"),
+        "{said}"
+    );
+    assert_eq!(ok(&["log", "main"]), before, "the ref did not move");
+
+    // Imports and merges are shown to hooks too.
+    let out = run(&["import", leak.to_str().unwrap(), "--ref", "again"]);
+    assert_eq!(code(&out), Some(1));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("the plugin test-hook stopped the import: key.txt holds a secret"),
+        "{said}"
+    );
+    let out = run(&["merge", "leak"]);
+    assert_eq!(code(&out), Some(1));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("the plugin test-hook stopped the merge: key.txt holds a secret"),
         "{said}"
     );
     assert_eq!(ok(&["log", "main"]), before, "the ref did not move");

@@ -67,8 +67,10 @@ interface hook {
     name: string,
     version: string,
     description: string,
-    // The events it is called for: `backup`, before a backup's ref moves,
-    // and `backup-done`, after it moved.
+    // The events it is called for: `backup`, `import` and `merge`, before
+    // the ref of a backup, an import or a merge, cherry-pick or rebase
+    // moves, and `backup-done`, `import-done` and `merge-done`, after it
+    // moved.
     events: list<string>,
     // `net:<host>` for each host it reaches, granted when it is installed
     // (docs/PLUGIN.md §3.1).

@@ -30,6 +30,15 @@ use crate::{
     SyncReport, TransferReport, VerifyReport,
 };
 
+/// A merge, cherry-pick or rebase of the services, with the type drivers and
+/// hooks of the plugins.
+type MergeRun = fn(
+    &mut core::Repository,
+    &services::MergeOptions,
+    Option<&dyn services::ContentMerger>,
+    Option<&dyn services::Hooks>,
+) -> services::Result<MergeReport>;
+
 /// The ref the plugins a repository carries are kept in (PLUGIN.md §5).
 const PLUGINS_REF: &str = "apeiron/plugins";
 
@@ -321,7 +330,8 @@ impl Repository {
                 let reader = plugins
                     .as_deref()
                     .map(|p| p as &dyn services::ArchiveReader);
-                let report = services::import_with(&mut core, &request, ctl, reader)?;
+                let hooks = plugins.as_deref().map(|p| p as &dyn services::Hooks);
+                let report = services::import_with(&mut core, &request, ctl, reader, hooks)?;
                 *repo.write() = core;
                 Ok(report)
             })();
@@ -1028,11 +1038,7 @@ impl Repository {
         &self,
         op: &str,
         request: &MergeRequest,
-        run: fn(
-            &mut core::Repository,
-            &services::MergeOptions,
-            Option<&dyn services::ContentMerger>,
-        ) -> services::Result<MergeReport>,
+        run: MergeRun,
     ) -> Result<MergeReport> {
         let detail = Some(request.into.clone());
         let result = (|| {
@@ -1052,7 +1058,8 @@ impl Repository {
             let merger = plugins
                 .as_deref()
                 .map(|p| p as &dyn services::ContentMerger);
-            let report = run(&mut core, &options, merger);
+            let hooks = plugins.as_deref().map(|p| p as &dyn services::Hooks);
+            let report = run(&mut core, &options, merger, hooks);
             *self.write() = core;
             Ok(report?)
         })();

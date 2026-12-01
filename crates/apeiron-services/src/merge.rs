@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::control::{Warning, WarningKind};
 use crate::diff::{Change, ChangeKind};
 use crate::error::{Error, Result};
+use crate::hooks::{Hooks, move_ref};
 use crate::name::Name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -487,6 +488,7 @@ pub fn merge(
     repo: &mut Repository,
     options: &MergeOptions,
     merger: Option<&dyn ContentMerger>,
+    hooks: Option<&dyn Hooks>,
 ) -> Result<MergeOutcome> {
     let into = options.into.as_str();
     let ours = repo
@@ -514,7 +516,7 @@ pub fn merge(
         );
         changes(repo, a, b, &Name::default(), &mut outcome.changes)?;
         if !options.dry_run {
-            repo.update_ref(into, Some(ours), Some(theirs))?;
+            outcome.warnings = move_ref(repo, hooks, "merge", into, Some(ours), theirs)?;
         }
         return Ok(outcome);
     }
@@ -567,7 +569,8 @@ pub fn merge(
     let mut writer = repo.writer();
     let id = writer.put_snapshot(&snapshot)?;
     writer.finish()?;
-    repo.update_ref(into, Some(ours), Some(id))?;
+    let hooked = move_ref(repo, hooks, "merge", into, Some(ours), id)?;
+    outcome.warnings.extend(hooked);
     outcome.snapshot = id;
     Ok(outcome)
 }
@@ -581,6 +584,7 @@ pub fn cherry_pick(
     repo: &mut Repository,
     options: &MergeOptions,
     merger: Option<&dyn ContentMerger>,
+    hooks: Option<&dyn Hooks>,
 ) -> Result<MergeOutcome> {
     let into = options.into.as_str();
     let ours = repo
@@ -639,7 +643,8 @@ pub fn cherry_pick(
     let mut writer = repo.writer();
     let id = writer.put_snapshot(&snapshot)?;
     writer.finish()?;
-    repo.update_ref(into, Some(ours), Some(id))?;
+    let hooked = move_ref(repo, hooks, "merge", into, Some(ours), id)?;
+    outcome.warnings.extend(hooked);
     outcome.snapshot = id;
     Ok(outcome)
 }
@@ -654,6 +659,7 @@ pub fn rebase(
     repo: &mut Repository,
     options: &MergeOptions,
     merger: Option<&dyn ContentMerger>,
+    hooks: Option<&dyn Hooks>,
 ) -> Result<MergeOutcome> {
     let into = options.into.as_str();
     let tip = repo
@@ -733,8 +739,9 @@ pub fn rebase(
         &mut outcome.changes,
     )?;
     outcome.snapshot = current;
-    if !options.dry_run {
-        repo.update_ref(into, Some(tip), Some(current))?;
+    if !options.dry_run && current != tip {
+        let hooked = move_ref(repo, hooks, "merge", into, Some(tip), current)?;
+        outcome.warnings.extend(hooked);
     }
     Ok(outcome)
 }

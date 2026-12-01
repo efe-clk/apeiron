@@ -1,4 +1,4 @@
-//! Stops a backup holding a file with `SECRET` in it, warns about `*.log`
+//! Stops a backup, an import or a merge bringing a file with `SECRET` in it, warns about `*.log`
 //! files, and never ends for the ref `backup/loop`.
 
 wit_bindgen::generate!({ path: "../../wit", world: "hook-plugin" });
@@ -13,7 +13,7 @@ impl Guest for Hook {
             name: "test-hook".into(),
             version: "1.0".into(),
             description: "Keeps secrets out of backups".into(),
-            events: vec!["backup".into()],
+            events: vec!["backup".into(), "import".into(), "merge".into()],
             permissions: vec![],
         }
     }

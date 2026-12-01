@@ -49,19 +49,23 @@ A plugin is one of three kinds, by the interface it exports; `plugin add` tries 
 
 ### 2.2 Hooks
 
-`describe()` gives the name, version, description, the events it is called for and its permissions. `check(settings, event, ref-name, changes)` returns warnings, or a reason to stop; `settings` is the text the user gave with `apeiron plugin settings <name> <text>`, such as an address to tell, empty when none. There are two events:
+`describe()` gives the name, version, description, the events it is called for and its permissions. `check(settings, event, ref-name, changes)` returns warnings, or a reason to stop; `settings` is the text the user gave with `apeiron plugin settings <name> <text>`, such as an address to tell, empty when none. There are six events:
 
 | Event | When | A reason to stop |
 | --- | --- | --- |
 | `backup` | After the snapshot is stored, before the ref moves | Stops the backup (below) |
 | `backup-done` | After the ref moved | Becomes a warning: "the plugin … failed after the backup"; the backup stands |
+| `import` | After an imported archive is stored, before its ref moves | Stops the import: "the plugin … stopped the import: …" |
+| `import-done` | After the ref moved | Becomes a warning; the import stands |
+| `merge` | After a merge, cherry-pick or rebase stored its snapshots, before the ref moves; also for a fast-forward | Stops it: "the plugin … stopped the merge: …" |
+| `merge-done` | After the ref moved | Becomes a warning; the merge stands |
 
 1. A backup stores its snapshot, then shows every hook of `backup`, in name order, each path it adds, changes or removes, with the new content of each added or changed file of at most 1 MiB, up to 64 MiB in all.
 2. Warnings are added to the backup's warnings as `plugin` warnings, with the plugin's name, so the CLI ends with exit code 3.
 3. A reason to stop ends the backup with the error `conflict`: "the plugin … stopped the backup: …". The ref does not move; the stored data is removed by the next garbage collection.
 4. A hook that crashes or runs out of time stops the backup too: a check that cannot run is not passed. Removing the plugin lets backups through again.
 
-Backups of the CLI, the background service and the web interface all run hooks. Sync rounds, merges, imports and pushes do not.
+Backups of the CLI, the background service and the web interface all run hooks, and so do imports and the merges, cherry-picks and rebases of the CLI, the API and reviews. An import or a merge goes through the same steps as a backup, with its own events; the changes it shows are those from where the ref was. Sync rounds and pushes do not run hooks.
 
 A hook of `backup` can, for example, keep files with passwords out of backups, or warn about large logs. A hook of `backup-done` with the permission to reach a host (§3.1) is an integration: it can tell a chat service or a monitor about each backup. Otherwise it sees only what it is given, like every plugin (§3).
 
@@ -130,7 +134,7 @@ The SHA-256 makes sure the file is the one the index lists, not that the index i
 | Item | Where |
 | --- | --- |
 | Line-by-line text merge and showing a difference | The text plugin ([TEXT.md](TEXT.md)) |
-| Hooks of other events than `backup` and `backup-done` | Later, as uses for them appear |
+| Hooks of sync rounds and pushes | Later, as uses for them appear; a sync round only writes what a device backed up, and a push copies snapshots that were already shown |
 | Git as a plugin | Not planned; ADR-049 ([DECISIONS.md](DECISIONS.md)) |
 
 ## 8. Crates
@@ -138,6 +142,6 @@ The SHA-256 makes sure the file is the one the index lists, not that the index i
 | Crate | Role | Status |
 | --- | --- | --- |
 | `apeiron-plugin` | The plugin host on Wasmtime: install, list, remove, merge calls, importers, hooks and the store | Done |
-| `apeiron-services` | Asks a type driver before making a conflict copy; runs hooks before a backup moves its ref and importers in `import` | Done |
+| `apeiron-services` | Asks a type driver before making a conflict copy; runs hooks before and after a backup, an import or a merge moves its ref, and importers in `import` | Done |
 | `apeiron` | Plugin operations and plugins in `merge` and `sync` (API.md §8.3) | Done |
 | `apeiron-cli` | `apeiron plugin` | Done |

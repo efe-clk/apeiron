@@ -766,7 +766,7 @@ pub fn import(
     options: &ImportOptions,
     ctl: &Control,
 ) -> Result<ImportOutcome> {
-    import_with(repo, options, ctl, None)
+    import_with(repo, options, ctl, None, None)
 }
 
 /// The largest file an importer plugin is given, as for every plugin
@@ -774,12 +774,14 @@ pub fn import(
 const PLUGIN_FILE_LIMIT: u64 = 64 << 20;
 
 /// [`import`], letting the plugins of `reader` read a format Apeiron does
-/// not know (PLUGIN.md §2.1).
+/// not know (PLUGIN.md §2.1) and showing the new snapshot to the hooks of
+/// `import` and `import-done` (§2.2).
 pub fn import_with(
     repo: &mut Repository,
     options: &ImportOptions,
     ctl: &Control,
     reader: Option<&dyn crate::hooks::ArchiveReader>,
+    hooks: Option<&dyn crate::hooks::Hooks>,
 ) -> Result<ImportOutcome> {
     apeiron_core::validate_ref_name(&options.ref_name)?;
     let name = options
@@ -891,7 +893,7 @@ pub fn import_with(
     ctl.check()?;
     ctl.set_phase(Phase::Finishing);
     writer.finish()?;
-    repo.update_ref(&options.ref_name, parent, Some(id))?;
+    let hooked = crate::hooks::move_ref(repo, hooks, "import", &options.ref_name, parent, id)?;
     ctl.set_phase(Phase::Done);
     Ok(ImportOutcome {
         snapshot: id,
@@ -901,7 +903,7 @@ pub fn import_with(
         symlinks: counts.2,
         bytes,
         new_bytes,
-        warnings,
+        warnings: warnings.into_iter().chain(hooked).collect(),
         plugin: read_by,
     })
 }

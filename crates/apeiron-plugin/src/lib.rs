@@ -132,7 +132,14 @@ pub struct PluginInfo {
 }
 
 /// The events a hook may be called for (PLUGIN.md §2.2).
-pub const EVENTS: &[&str] = &["backup", "backup-done"];
+pub const EVENTS: &[&str] = &[
+    "backup",
+    "backup-done",
+    "import",
+    "import-done",
+    "merge",
+    "merge-done",
+];
 
 /// How long a storage backend may take for one call: a pack over a slow
 /// line.

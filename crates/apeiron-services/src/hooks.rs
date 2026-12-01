@@ -1,4 +1,5 @@
-//! Plugins that look at a backup before its ref moves (PLUGIN.md §2.2), and
+//! Plugins that look at a backup, an import or a merge before its ref moves
+//! (PLUGIN.md §2.2), and
 //! plugins that read archive formats for import (§2.1).
 
 use apeiron_core::{ObjectId, Repository};
@@ -95,11 +96,47 @@ pub(crate) fn run_hooks(
                 message: format!("{plugin}: {message}"),
             })
             .collect()),
-        Verdict::Refuse(plugin, message) if event == "backup" => Err(Error::Refused(format!(
-            "the plugin {plugin} stopped the backup: {message}"
-        ))),
-        Verdict::Refuse(plugin, message) => Err(Error::Refused(format!(
-            "the plugin {plugin} failed after the backup: {message}"
-        ))),
+        Verdict::Refuse(plugin, message) => {
+            Err(Error::Refused(match event.strip_suffix("-done") {
+                Some(op) => format!("the plugin {plugin} failed after the {op}: {message}"),
+                None => format!("the plugin {plugin} stopped the {event}: {message}"),
+            }))
+        }
     }
+}
+
+/// Moves `ref_name` from `old` to `new`, showing the change to the hooks of
+/// `event` before and of `<event>-done` after (PLUGIN.md §2.2). A hook of
+/// `event` may stop it, and then the ref does not move; one of
+/// `<event>-done` can only add a warning. Returns the hooks' warnings.
+pub(crate) fn move_ref(
+    repo: &mut Repository,
+    hooks: Option<&dyn Hooks>,
+    event: &str,
+    ref_name: &str,
+    old: Option<ObjectId>,
+    new: ObjectId,
+) -> Result<Vec<Warning>> {
+    let Some(hooks) = hooks else {
+        repo.update_ref(ref_name, old, Some(new))?;
+        return Ok(Vec::new());
+    };
+    let mut warnings = run_hooks(repo, hooks, event, ref_name, old.as_ref(), &new)?;
+    repo.update_ref(ref_name, old, Some(new))?;
+    match run_hooks(
+        repo,
+        hooks,
+        &format!("{event}-done"),
+        ref_name,
+        old.as_ref(),
+        &new,
+    ) {
+        Ok(told) => warnings.extend(told),
+        Err(e) => warnings.push(Warning {
+            path: Name::default(),
+            kind: WarningKind::Plugin,
+            message: e.to_string(),
+        }),
+    }
+    Ok(warnings)
 }

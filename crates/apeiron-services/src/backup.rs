@@ -198,38 +198,7 @@ pub fn backup_with(
         )?,
         None => None,
     };
-    let hooked = match hooks {
-        Some(hooks) => crate::hooks::run_hooks(
-            repo,
-            hooks,
-            "backup",
-            &options.ref_name,
-            parent.as_ref(),
-            &id,
-        )?,
-        None => Vec::new(),
-    };
-    repo.update_ref(&options.ref_name, parent, Some(id))?;
-    // Telling other services comes after the ref moved; a hook that fails
-    // then is only a warning (PLUGIN.md §2.2).
-    let told = match hooks {
-        Some(hooks) => match crate::hooks::run_hooks(
-            repo,
-            hooks,
-            "backup-done",
-            &options.ref_name,
-            parent.as_ref(),
-            &id,
-        ) {
-            Ok(warnings) => warnings,
-            Err(e) => vec![crate::control::Warning {
-                path: crate::name::Name::default(),
-                kind: crate::control::WarningKind::Plugin,
-                message: e.to_string(),
-            }],
-        },
-        None => Vec::new(),
-    };
+    let hooked = crate::hooks::move_ref(repo, hooks, "backup", &options.ref_name, parent, id)?;
     ctl.set_phase(Phase::Done);
     Ok(BackupOutcome {
         snapshot: id,
@@ -241,12 +210,7 @@ pub fn backup_with(
         new_bytes,
         excluded: stored.excluded,
         unchanged: stored.unchanged,
-        warnings: stored
-            .warnings
-            .into_iter()
-            .chain(hooked)
-            .chain(told)
-            .collect(),
+        warnings: stored.warnings.into_iter().chain(hooked).collect(),
         alarm,
         same: false,
     })
