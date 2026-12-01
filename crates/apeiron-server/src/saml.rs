@@ -9,8 +9,9 @@ use std::time::{Duration, Instant, SystemTime};
 use apeiron::{Error, ErrorKind};
 use saml_rs::{
     AcsEndpoint, BrowserInput, EntityId, FormField, IdpDescriptor, InMemoryReplayCache,
-    MetadataTrustPolicy, PendingAuthnRequest, RelayStateParam, ReplayPolicy, SamlValidationContext,
-    SpConfig, SsoResponse, StartSso,
+    LogoutRequest, LogoutResponse, LogoutSigning, LogoutSubject, MetadataTrustPolicy,
+    PendingAuthnRequest, PendingLogoutRequest, RelayStateParam, ReplayPolicy, RespondSlo,
+    SamlValidationContext, SloEndpoint, SpConfig, SsoResponse, StartSlo, StartSso,
 };
 use serde::{Deserialize, Serialize};
 
@@ -88,13 +89,17 @@ impl SamlConfig {
         }
     }
 
+    /// Whether this server is reached on this computer only, as in tests.
+    fn is_local(&self) -> bool {
+        ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+            .iter()
+            .any(|p| self.address.starts_with(p))
+    }
+
     /// Fails unless the settings can work.
     pub fn check(&self) -> Result<(), Error> {
         let address = self.address.trim_end_matches('/');
-        let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-            .iter()
-            .any(|p| address.starts_with(p));
-        if !address.starts_with("https://") && !local {
+        if !address.starts_with("https://") && !self.is_local() {
             return Err(invalid(format!(
                 "address {address} must start with https://"
             )));
@@ -114,10 +119,18 @@ impl SamlConfig {
         format!("{}/api/saml/acs", self.address.trim_end_matches('/'))
     }
 
+    /// Where the provider sends logout requests and responses (HTTP-Redirect).
+    pub fn slo(&self) -> String {
+        format!("{}/api/saml/slo", self.address.trim_end_matches('/'))
+    }
+
     fn sp(&self) -> Result<saml_rs::Saml<saml_rs::Sp>, Error> {
         let entity = EntityId::try_new(self.entity_id()).map_err(saml_error)?;
         let acs = AcsEndpoint::post(self.acs()).map_err(saml_error)?;
-        let mut builder = SpConfig::builder(entity).acs_endpoint(acs);
+        let slo = SloEndpoint::redirect(self.slo()).map_err(saml_error)?;
+        let mut builder = SpConfig::builder(entity)
+            .acs_endpoint(acs)
+            .slo_endpoint(slo);
         if !self.sp_key.is_empty() {
             builder = builder
                 .credentials(saml_rs::Credentials {
@@ -193,18 +206,37 @@ fn entity_id_of(xml: &str) -> Option<String> {
 pub(crate) struct Signed {
     pub(crate) value: String,
     pub(crate) groups: Vec<String>,
+    /// Who to sign out at the provider later, when it says.
+    pub(crate) subject: Option<LogoutSubject>,
 }
 
-/// Sign-ins in progress and the assertions already used.
+/// A logout request the provider sent: whose sessions to end, and where to
+/// send the browser with the answer.
+pub(crate) struct LogoutAsked {
+    pub(crate) name_id: String,
+    pub(crate) session_indexes: Vec<String>,
+    pub(crate) answer: String,
+}
+
+/// Sign-ins and sign-outs in progress and the assertions already used.
 pub(crate) struct Saml {
     pending: Mutex<HashMap<String, (PendingAuthnRequest, Instant)>>,
+    logouts: Mutex<HashMap<String, (PendingLogoutRequest, Instant)>>,
     replay: Mutex<InMemoryReplayCache>,
+}
+
+/// The `RelayState` of a query string.
+fn relay_of(raw_query: &str) -> Option<String> {
+    url::form_urlencoded::parse(raw_query.as_bytes())
+        .find(|(k, _)| k == "RelayState")
+        .map(|(_, v)| v.into_owned())
 }
 
 impl Saml {
     pub(crate) fn new() -> Saml {
         Saml {
             pending: Mutex::new(HashMap::new()),
+            logouts: Mutex::new(HashMap::new()),
             replay: Mutex::new(InMemoryReplayCache::new().with_max_entries(100_000)),
         }
     }
@@ -291,6 +323,116 @@ impl Saml {
         Ok(Signed {
             value,
             groups: values(&config.groups_attribute),
+            subject: session.logout_subject(),
+        })
+    }
+
+    /// Where to send the browser to sign `subject` out at the provider;
+    /// `None` when its metadata has no logout service.
+    pub(crate) fn start_logout(
+        &self,
+        config: &SamlConfig,
+        subject: LogoutSubject,
+    ) -> Result<Option<String>, Error> {
+        let sp = config.sp()?;
+        let idp = config.idp()?;
+        let state = crate::web::random_hex()?;
+        let relay = RelayStateParam::try_from_option(Some(state.clone())).map_err(saml_error)?;
+        let started = match sp.start_slo(
+            &idp,
+            subject,
+            StartSlo::redirect()
+                .relay_state(relay)
+                .signing(LogoutSigning::Sign),
+        ) {
+            Ok(started) => started,
+            Err(saml_rs::SamlError::MissingMetadata(_)) => return Ok(None),
+            Err(e) => return Err(saml_error(e)),
+        };
+        let url = started
+            .outbound
+            .redirect_url()
+            .map_err(saml_error)?
+            .to_owned();
+        let mut logouts = lock(&self.logouts);
+        let now = Instant::now();
+        logouts.retain(|_, (_, made)| now - *made < PENDING);
+        if logouts.len() < MAX_PENDING {
+            logouts.insert(state, (started.pending, now));
+        }
+        Ok(Some(url))
+    }
+
+    /// Checks the provider's answer to a logout this server asked for.
+    pub(crate) fn finish_logout(&self, config: &SamlConfig, raw_query: &str) -> Result<(), Error> {
+        let pending = relay_of(raw_query)
+            .and_then(|state| lock(&self.logouts).remove(&state))
+            .filter(|(_, made)| made.elapsed() < PENDING)
+            .map(|(p, _)| p)
+            .ok_or_else(|| Error::new(ErrorKind::Key, "this sign-out was not started here"))?;
+        let sp = config.sp()?;
+        let idp = config.idp()?;
+        // A logout answer has no end time for a replay cache to keep it by;
+        // it is used once anyway, as it must answer the request removed
+        // above.
+        let validation =
+            SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+        sp.finish_slo(
+            &idp,
+            &pending,
+            BrowserInput::<LogoutResponse>::redirect(raw_query),
+            validation,
+        )
+        .map_err(saml_error)?;
+        Ok(())
+    }
+
+    /// Checks a logout request the provider sent, for another service's
+    /// sign-out or its own, and makes the signed answer.
+    pub(crate) fn receive_logout(
+        &self,
+        config: &SamlConfig,
+        raw_query: &str,
+    ) -> Result<LogoutAsked, Error> {
+        let sp = config.sp()?;
+        let idp = config.idp()?;
+        // A logout request often has no end time for a replay cache; sent
+        // again, it can only end the same sessions again.
+        let validation =
+            SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+        let received = sp
+            .receive_slo(
+                &idp,
+                BrowserInput::<LogoutRequest>::redirect(raw_query),
+                validation,
+            )
+            .map_err(saml_error)?;
+        let request = received.message();
+        let name_id = request
+            .name_id()
+            .map(|n| n.value().to_owned())
+            .ok_or_else(|| Error::new(ErrorKind::Key, "the logout request names no user"))?;
+        let session_indexes = request
+            .session_indexes()
+            .iter()
+            .map(|i| i.as_str().to_owned())
+            .collect();
+        // The answer is signed; a provider at a plain `http` address is
+        // allowed only while this server is itself on this computer.
+        let mut respond = RespondSlo::redirect().apply_single_logout_generation_rules();
+        if config.is_local() {
+            respond = respond.allow_http_single_logout();
+        }
+        let answer = sp
+            .respond_slo(&idp, &received, respond)
+            .map_err(saml_error)?
+            .redirect_url()
+            .map_err(saml_error)?
+            .to_owned();
+        Ok(LogoutAsked {
+            name_id,
+            session_indexes,
+            answer,
         })
     }
 }

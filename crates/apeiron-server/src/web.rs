@@ -427,6 +427,8 @@ struct Session {
     used: Instant,
     /// The ID token of a sign-in through the identity provider.
     id_token: Option<String>,
+    /// Who signed in through a SAML provider, to sign out there too.
+    saml: Option<saml_rs::LogoutSubject>,
 }
 
 #[derive(Default)]
@@ -552,7 +554,7 @@ fn redirect(to: &str, cookies: &[String]) -> Response {
     response
 }
 
-fn random_hex() -> Result<String, Error> {
+pub(crate) fn random_hex() -> Result<String, Error> {
     let mut raw = [0u8; 32];
     getrandom::fill(&mut raw).map_err(|e| Error::new(ErrorKind::Internal, e.to_string()))?;
     Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
@@ -756,7 +758,10 @@ impl WebState {
         }
         record(Some(&user.name), "ok")?;
         *attempts = Attempts::default();
-        Ok(with_cookie(json!({}), &self.new_session(&user, None)?))
+        Ok(with_cookie(
+            json!({}),
+            &self.new_session(&user, None, None)?,
+        ))
     }
 
     /// The user an `Authorization: Basic` header names, when the password
@@ -910,7 +915,12 @@ impl WebState {
     }
 
     /// Starts a session of `user`; returns its cookie.
-    fn new_session(&self, user: &User, id_token: Option<String>) -> Result<String, Error> {
+    fn new_session(
+        &self,
+        user: &User,
+        id_token: Option<String>,
+        saml: Option<saml_rs::LogoutSubject>,
+    ) -> Result<String, Error> {
         let id = random_hex()?;
         let now = Instant::now();
         let mut sessions = lock(&self.sessions);
@@ -923,6 +933,7 @@ impl WebState {
                 made: now,
                 used: now,
                 id_token,
+                saml,
             },
         );
         Ok(format!(
@@ -1014,7 +1025,7 @@ impl WebState {
                     json!({"via": "oidc", "identity": value}),
                     "ok",
                 );
-                match recorded.and_then(|()| self.new_session(&user, Some(id_token))) {
+                match recorded.and_then(|()| self.new_session(&user, Some(id_token), None)) {
                     Ok(cookie) => redirect("/", &[cookie, clear]),
                     Err(e) => Failure::from(e).into_response(),
                 }
@@ -1094,21 +1105,21 @@ impl WebState {
             let user = self
                 .provider_user(&config.groups, &signed.value, &signed.groups, from.clone())
                 .map_err(|e| (Some(signed.value.clone()), e))?;
-            Ok((signed.value, user))
+            Ok((signed.value, signed.subject, user))
         })();
         let actor = |user: Option<&str>| Actor {
             user: user.map(str::to_owned),
             from: from.clone(),
         };
         match result {
-            Ok((value, user)) => {
+            Ok((value, subject, user)) => {
                 let recorded = self.audit.record(
                     &actor(Some(&user.name)),
                     "sign_in",
                     json!({"via": "saml", "identity": value}),
                     "ok",
                 );
-                match recorded.and_then(|()| self.new_session(&user, None)) {
+                match recorded.and_then(|()| self.new_session(&user, None, subject)) {
                     Ok(cookie) => redirect("/", &[cookie, clear]),
                     Err(e) => Failure::from(e).into_response(),
                 }
@@ -1126,6 +1137,58 @@ impl WebState {
         }
     }
 
+    /// Where the SAML provider sends logout messages (IDENTITY.md §6): its
+    /// answer to a sign-out this server asked for, or its own request to end
+    /// a user's sessions, which it answers.
+    pub(crate) fn saml_slo(&self, raw_query: &str, from: Option<String>) -> Response {
+        let Some(config) = self.saml_config() else {
+            return Failure::from(no_provider()).into_response();
+        };
+        let asks =
+            url::form_urlencoded::parse(raw_query.as_bytes()).any(|(k, _)| k == "SAMLRequest");
+        if !asks {
+            // The session here ended already; a bad answer changes nothing.
+            return match self.saml.finish_logout(&config, raw_query) {
+                Ok(()) => redirect("/", &[]),
+                Err(e) => redirect(&format!("/#oidc_error={}", kind_name(&e)), &[]),
+            };
+        }
+        let asked = match self.saml.receive_logout(&config, raw_query) {
+            Ok(asked) => asked,
+            Err(e) => return Failure::from(e).into_response(),
+        };
+        let ended: Vec<String> = {
+            let mut sessions = lock(&self.sessions);
+            let mut ended = Vec::new();
+            sessions.retain(|_, s| {
+                let matches = s.saml.as_ref().is_some_and(|subject| {
+                    subject.name_id().value() == asked.name_id
+                        && (asked.session_indexes.is_empty()
+                            || subject
+                                .session_indexes()
+                                .iter()
+                                .any(|i| asked.session_indexes.iter().any(|a| a == i.as_str())))
+                });
+                if matches {
+                    ended.push(s.user.clone());
+                }
+                !matches
+            });
+            ended
+        };
+        for user in ended {
+            let actor = Actor {
+                user: Some(user),
+                from: from.clone(),
+            };
+            let detail = json!({"via": "saml", "identity": asked.name_id});
+            if let Err(e) = self.audit.record(&actor, "sign_out", detail, "ok") {
+                return Failure::from(e).into_response();
+            }
+        }
+        redirect(&asked.answer, &[])
+    }
+
     /// Ends the session; after a sign-in through the identity provider the
     /// reply also says where to sign out there (IDENTITY.md §4).
     pub(crate) async fn logout(&self, headers: &HeaderMap, who: Option<&Who>) -> Response {
@@ -1136,9 +1199,8 @@ impl WebState {
         {
             return Failure::from(e).into_response();
         }
-        let id_token = cookie_value(headers)
-            .and_then(|id| lock(&self.sessions).remove(id))
-            .and_then(|s| s.id_token);
+        let session = cookie_value(headers).and_then(|id| lock(&self.sessions).remove(id));
+        let (id_token, subject) = session.map_or((None, None), |s| (s.id_token, s.saml));
         let mut reply = json!({});
         if let (Some(token), Some(config)) = (id_token, self.oidc_config()) {
             // Signing out here has worked; a provider that cannot be reached
@@ -1146,6 +1208,11 @@ impl WebState {
             if let Ok(Some(url)) = self.oidc.sign_out_url(&config, &token).await {
                 reply["provider_sign_out"] = Value::String(url);
             }
+        }
+        if let (Some(subject), Some(config)) = (subject, self.saml_config())
+            && let Ok(Some(url)) = self.saml.start_logout(&config, subject)
+        {
+            reply["provider_sign_out"] = Value::String(url);
         }
         with_cookie(
             reply,

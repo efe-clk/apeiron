@@ -138,11 +138,11 @@ Sağlayıcısı yalnızca SAML 2.0 konuşan ya da onu tercih eden bir kuruluş, 
 | Adım | Ne olur |
 | --- | --- |
 | Kurulum | `apeiron web saml set --metadata <idp.xml> --address <url>` sağlayıcının meta verisini admin'in indirdiği bir dosyadan okur, bu yüzden ona verildiği gibi güvenilir; bu sunucunun imzalama anahtarını üretir: 2048 bitlik bir RSA anahtarı ve kendinden imzalı bir sertifika; yalnızca sahibinin okuyabildiği `web.json` içinde tutulur. Yeniden kurmak anahtarı korur |
-| Sağlayıcıda | Bu sunucuyu meta verisiyle kaydedin: `<address>/api/saml/metadata` ya da `apeiron web saml show`; varlık kimliği bu adrestir, onay tüketici hizmeti `<address>/api/saml/acs`'dir (HTTP-POST) ve oturum açma istekleri yukarıdaki anahtarla imzalanır |
+| Sağlayıcıda | Bu sunucuyu meta verisiyle kaydedin: `<address>/api/saml/metadata` ya da `apeiron web saml show`; varlık kimliği bu adrestir, onay tüketici hizmeti `<address>/api/saml/acs`'dir (HTTP-POST), tek oturum kapatma hizmeti `<address>/api/saml/slo`'dur (HTTP-Redirect) ve oturum açma ve kapatma istekleri yukarıdaki anahtarla imzalanır |
 | Oturum açma | Düğme tarayıcıyı imzalı bir `AuthnRequest` (HTTP-Redirect) ve yanıtı bu tarayıcıya bağlayan bir `apeiron_saml` çereziyle (sağlayıcı onu kendi sitesinden gönderdiği için `SameSite=None`, on dakika) sağlayıcıya gönderir. Sağlayıcı imzalı bir yanıtı geri gönderir |
 | Denetim | `saml-rs`, imzayı sağlayıcının meta verisine göre, yayıncıyı, hedef kitleyi, hedefi, alıcıyı, zaman aralığını, yanıtın bu isteğe ait olduğunu (`InResponseTo` ve `RelayState`) ve onayın daha önce kullanılmadığını (bellekte tutulur, yani yalnızca sunucu yeniden başlayana kadar) denetler |
 | Kullanıcı | Konunun `NameID`'si ya da `--attribute <ad>` özniteliği kullanıcının kimliğidir ve kullanıcıların `--identity` (`--oidc`) değeriyle tam olarak karşılaştırılır; `--groups-attribute` özniteliğini (varsayılan `groups`) `apeiron web saml group`'un grup kuralları kullanır (§2.1) |
-| Oturumu kapatma | Oturumu yalnızca burada bitirir; sağlayıcıda oturum kapatma (Single Logout) yapılmaz |
+| Oturumu kapatma | Oturumu burada bitirir ve sağlayıcının meta verisinde bir tek oturum kapatma hizmeti varsa tarayıcıyı, kullanıcıyı ve oturumu adlandıran imzalı bir `LogoutRequest` ile oraya gönderir; sağlayıcının imzalı yanıtı `/api/saml/slo`'ya, tarayıcı da oturum açma ekranına döner. Kullanıcısı başka bir yerde oturumu kapatan sağlayıcı `/api/saml/slo`'ya imzalı bir `LogoutRequest` gönderir: o kullanıcının o oturum açmadan gelen her oturumu burada biter, denetim kaydı bir `sign_out` yazar ve tarayıcı imzalı bir yanıtla geri gider. Yolda değiştirilmiş bir ileti ya da burada yapılmamış bir isteğe verilen yanıt reddedilir |
 
 `saml-rs`, C kodu içermeyen, imza sarmaya ve XML dış varlıklarına karşı korumalı, saf Rust bir kütüphanedir. Gençtir ve yazarlarının dediği gibi henüz dışarıdan bir güvenlik denetiminden geçmemiştir; bu yüzden bir sağlayıcı ikisini de sunuyorsa ilk tercih OpenID Connect olarak kalır (ADR-050). Testler imzalı bir yanıtı, tekrar oynatılmış bir yanıtı, başka bir tarayıcıdan geleni ve yolda değiştirilmiş olanı dener; kurulum ayrıca Keycloak 26 ile denendi.
 
@@ -152,14 +152,13 @@ Sağlayıcısı yalnızca SAML 2.0 konuşan ya da onu tercih eden bir kuruluş, 
 | `apeiron web saml group <group> --role <role> [--backup <pattern>]... [--folder <path>]...`, `saml ungroup <group>` | OpenID Connect'teki gibi grup kuralları |
 | `apeiron web saml show`, `saml remove` | Ayarlar ve bu sunucunun meta verisi, anahtar olmadan; SAML'ı kapatır |
 
-Denetim kaydı `sign_in`'i `"via": "saml"` ile, ayrıca `saml_set`, `saml_group`, `saml_ungroup` ve `saml_remove`'u yazar.
+Denetim kaydı `sign_in`'i `"via": "saml"` ile, sağlayıcı bir oturumu bitirdiğinde `sign_out`'u da onunla, ayrıca `saml_set`, `saml_group`, `saml_ungroup` ve `saml_remove`'u yazar.
 
 ## 7. Bu işin parçası olmayanlar
 
 | Konu | Nerede |
 | --- | --- |
 | Doğrudan LDAP ve Active Directory | Planlanmadı; Keycloak ve Entra ID gibi sağlayıcılar bir dizini OpenID Connect'in arkasına koyar |
-| SAML'ın Single Logout'u | Sonra; oturumu kapatmak oturumu yalnızca burada bitirir |
 
 ## 8. Crate'ler
 

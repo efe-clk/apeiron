@@ -159,7 +159,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 3 | Importing RAR archives ([CLI.md](CLI.md) §4.2) | Done |
 | 4 | Hooks of more events ([PLUGIN.md](PLUGIN.md) §7) | Done: `import` and `merge` |
 | 5 | AWS profiles, single sign-on and instance roles; Google Cloud service account files ([KEYS.md](KEYS.md) §4) | Done |
-| 6 | Single Logout of SAML ([IDENTITY.md](IDENTITY.md) §7) | Waiting |
+| 6 | Single Logout of SAML ([IDENTITY.md](IDENTITY.md) §7) | Done; not tried with Keycloak yet |
 | 7 | Required approvals and comments on one line ([REVIEW.md](REVIEW.md) §5) | Waiting |
 | 8 | Spans inside a job and trace context from a caller ([DAEMON.md](DAEMON.md) §10) | Waiting |
 | 9 | MCP tools that change the repository ([AGENTS.md](AGENTS.md) §5) | Waiting |

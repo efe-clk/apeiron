@@ -138,11 +138,11 @@ An organization whose provider speaks only SAML 2.0, or that prefers it, sets up
 | Step | What happens |
 | --- | --- |
 | Setting up | `apeiron web saml set --metadata <idp.xml> --address <url>` reads the provider's metadata from a file the admin downloaded, so it is trusted as given, and makes this server's signing key: an RSA key of 2048 bits and a self-signed certificate, kept in `web.json`, readable only by its owner. Setting it again keeps the key |
-| At the provider | Register this server with its metadata, `<address>/api/saml/metadata` or `apeiron web saml show`: its entity id is that address, its assertion consumer service `<address>/api/saml/acs` (HTTP-POST), and its sign-in requests are signed with the key above |
+| At the provider | Register this server with its metadata, `<address>/api/saml/metadata` or `apeiron web saml show`: its entity id is that address, its assertion consumer service `<address>/api/saml/acs` (HTTP-POST), its single logout service `<address>/api/saml/slo` (HTTP-Redirect), and its sign-in and logout requests are signed with the key above |
 | Signing in | The button sends the browser to the provider with a signed `AuthnRequest` (HTTP-Redirect) and a cookie `apeiron_saml` that ties the answer to this browser (`SameSite=None`, because the provider posts it from its own site, for ten minutes). The provider posts back a signed response |
 | Checking | `saml-rs` checks the signature against the provider's metadata, the issuer, the audience, the destination, the recipient, the time window, that the response answers this request (`InResponseTo` and `RelayState`), and that the assertion was not used before (kept in memory, so only until the server restarts) |
 | The user | The subject's `NameID`, or the attribute `--attribute <name>`, is the user's identity, compared exactly with the users' `--identity` (`--oidc`); the attribute `--groups-attribute` (default `groups`) is used by the group rules of `apeiron web saml group` (§2.1) |
-| Signing out | Ends the session here only; signing out at the provider (Single Logout) is not done |
+| Signing out | Ends the session here and, when the provider's metadata has a single logout service, sends the browser there with a signed `LogoutRequest` naming the user and the session; the provider's signed answer comes back to `/api/saml/slo` and the browser to the sign-in screen. A provider whose user signs out elsewhere sends a signed `LogoutRequest` to `/api/saml/slo`: every session of that user from that sign-in ends here, the audit log records a `sign_out`, and the browser goes back with a signed answer. A message changed on the way, or an answer to a request not made here, is refused |
 
 `saml-rs` is a pure Rust library without C code, with protection against signature wrapping and XML external entities. It is young and, as its authors say, has had no external security audit yet, which is why OpenID Connect stays the first choice where a provider offers both (ADR-050). The tests check a signed answer, a replayed one, one from another browser and one changed on the way; the setup was also tried with Keycloak 26.
 
@@ -152,14 +152,13 @@ An organization whose provider speaks only SAML 2.0, or that prefers it, sets up
 | `apeiron web saml group <group> --role <role> [--backup <pattern>]... [--folder <path>]...`, `saml ungroup <group>` | Group rules, as for OpenID Connect |
 | `apeiron web saml show`, `saml remove` | The settings and this server's metadata, without the key; turns SAML off |
 
-The audit log records `sign_in` with `"via": "saml"`, and `saml_set`, `saml_group`, `saml_ungroup` and `saml_remove`.
+The audit log records `sign_in` with `"via": "saml"`, `sign_out` with it when the provider ends a session, and `saml_set`, `saml_group`, `saml_ungroup` and `saml_remove`.
 
 ## 7. Not part of this work item
 
 | Item | Where |
 | --- | --- |
 | LDAP and Active Directory directly | Not planned; providers such as Keycloak and Entra ID put a directory behind OpenID Connect |
-| Single Logout of SAML | Later; signing out ends the session here only |
 
 ## 8. Crates
 

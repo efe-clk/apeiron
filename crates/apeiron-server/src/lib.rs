@@ -253,6 +253,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
                     | "/api/oidc/callback"
                     | "/api/saml/start"
                     | "/api/saml/acs"
+                    | "/api/saml/slo"
                     | "/api/saml/metadata"
                     | "/api/health"
             ) || request.uri().path().starts_with("/api/shared/");
@@ -1325,6 +1326,19 @@ async fn saml_start(
     }
 }
 
+/// Where the SAML provider sends logout requests and answers.
+async fn saml_slo(
+    State(app): State<Arc<App>>,
+    from: Option<Extension<ConnectInfo<SocketAddr>>>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+) -> Response {
+    let from = from.map(|c| c.0.0.to_string());
+    match &app.mode {
+        Mode::Web(web) => web.saml_slo(query.as_deref().unwrap_or(""), from),
+        Mode::Local { .. } => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// Where the SAML provider posts its response.
 async fn saml_acs(
     State(app): State<Arc<App>>,
@@ -1460,6 +1474,7 @@ fn router(app: Arc<App>) -> Router {
         .route("/api/oidc/callback", get(oidc_callback))
         .route("/api/saml/start", get(saml_start))
         .route("/api/saml/acs", post(saml_acs))
+        .route("/api/saml/slo", get(saml_slo))
         .route("/api/saml/metadata", get(saml_metadata))
         .route("/api/state", get(state))
         .route("/api/open", post(open))
