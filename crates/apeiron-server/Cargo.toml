@@ -41,6 +41,7 @@ tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "s
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 url = "2.5.8"
+mdns-sd = "=0.21.7"
 
 [dev-dependencies]
 saml-rs = "0.8.0"

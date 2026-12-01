@@ -126,7 +126,19 @@ $ apeiron sync ~/Documents origin
 | Pairing | `--pair` also lets a device read without the token for ten minutes, so a new device can clone before it has the key. Reading gives the encrypted data and the key files, which are protected by the password (FORMAT.md §14.2); use it on a network you trust |
 | Sync | The device that serves is a remote like any other: sync, push, pull and `gc --remote` work through it. It does not sync its own folder by serving; it runs `apeiron sync` against the other device, or the other device's rounds bring its changes when it syncs with a remote of its own |
 
-Both devices must be reachable on the network; finding each other on the local network without an address is not done.
+Both devices must be reachable on the network.
+
+### 7.1 Finding a device on the local network
+
+`apeiron peer serve` also announces itself on the local network with multicast DNS, as the service `_apeiron._tcp`, unless `--no-announce` is given or it listens only on this computer. `apeiron peer find` listens for three seconds (`--wait <seconds>`) and lists the devices that serve the same repository, each with the address to add as a remote:
+
+```text
+$ apeiron peer find
+desktop 88a29239  peer://192.168.1.20:7865#88a29239…19
+Use one with: apeiron remote add <name> 'peer://192.168.1.20:7865#88a29239…19'
+```
+
+The announcement names no repository: it holds the device's fingerprint, a random value and a tag made from that value with the repository's data key, so only a device holding the key recognizes it, and announcements on two networks cannot be tied to one repository. Finding a device changes nothing about trust: the connection still checks the fingerprint, and every request still shows the token (§7). A network that drops multicast, as many guest and company networks do, only loses finding; the address still works when typed.
 
 ## 8. Dotfiles
 
@@ -145,7 +157,7 @@ The list is synced too, so a new device needs only `apeiron clone` and `apeiron 
 
 | Item | Where |
 | --- | --- |
-| Finding devices on the local network | Later; a device is named by its address (section 7) |
+| Finding devices beyond the local network | Not planned: multicast stays on one network; a device elsewhere is named by its address (section 7) |
 | Choosing per device with a file that does not sync | `--exclude` covers it for now |
 
 ## 10. Crates
@@ -157,4 +169,4 @@ The list is synced too, so a new device needs only `apeiron clone` and `apeiron 
 | `apeiron` | `sync` operation (API.md §8.3) | Done |
 | `apeiron-cli` | `apeiron clone` | Done |
 | `apeiron-cli`, `apeiron-daemon` | `apeiron sync`, `do = "sync"` | Done |
-| `apeiron-remote`, `apeiron-server`, `apeiron-cli` | `peer://` remotes, `apeiron peer serve` (section 7) | Done |
+| `apeiron-remote`, `apeiron-server`, `apeiron-cli` | `peer://` remotes, `apeiron peer serve`, `apeiron peer find` (section 7) | Done |

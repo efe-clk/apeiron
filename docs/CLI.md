@@ -82,7 +82,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox and the other services rclone reac
 | `apeiron remote list` | Lists the remotes | Done |
 | `apeiron remote remove <name>` | Forgets a remote; the copy itself is not touched | Done |
 | `apeiron clone <url> <path> [--rate <speed>]` | Makes a new repository from a remote copy, with the same password, pulls every ref and names the remote `origin`; the way to set up a second device | Done |
-| `apeiron peer serve [--listen <address>] [--pair]` | Offers an encrypted repository to the user's other devices, which use it as the remote `peer://<host>:<port>#<fingerprint>`; `--pair` lets a new device clone it for ten minutes ([SYNC.md](SYNC.md) §7) | Done |
+| `apeiron peer serve [--listen <address>] [--pair] [--no-announce]`, `apeiron peer find [--wait <seconds>]` | Offers an encrypted repository to the user's other devices, which use it as the remote `peer://<host>:<port>#<fingerprint>`; `--pair` lets a new device clone it for ten minutes. It is announced on the local network unless `--no-announce`, and `peer find` lists the devices serving the same repository there ([SYNC.md](SYNC.md) §7) | Done |
 | `apeiron sync <folder> <remote> [--ref <name>] [--mode two-way\|send\|receive] [--dry-run] [--rate <speed>] [--exclude <pattern>]... [--gitignore]` | Keeps a folder equal on several devices through a remote: backs it up, pulls, merges, changes the folder and pushes ([SYNC.md](SYNC.md)); prints `+`, `-` and `~` for added, removed and changed files and one line per conflict | Done |
 | `apeiron dotfiles add\|remove <path>...`, `dotfiles list`, `dotfiles sync <remote> [--mode two-way\|send\|receive] [--dry-run]` | Keeps chosen files of the home folder, such as `.bashrc` and `.config/nvim`, equal on several devices ([SYNC.md](SYNC.md) §8) | Done |
 | `apeiron ref create <name> [<snapshot>]` | Creates a ref, such as a branch, at a snapshot (default `main`) ([BRANCH.md](BRANCH.md)) | Done |
@@ -241,6 +241,7 @@ apeiron verify
 | S3 | `object_store` | Maintained by Apache Arrow; conditional writes on S3 (ADR-018) |
 | tar, zip and 7z export | `tar`, `zip`, `sevenz-rust2` | Pure Rust; the archives open with the standard `tar`, `unzip` and `7z` tools, keeping permissions and symbolic links |
 | RAR import | `rars` | Pure Rust, Apache-2.0; reads every RAR version, only its reading part is built in |
+| Finding devices on the local network | `mdns-sd` | Pure Rust multicast DNS, MIT or Apache-2.0, widely used; no system service needed |
 
 ## 8. Open questions
 

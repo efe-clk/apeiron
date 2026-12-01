@@ -82,7 +82,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox ve rclone'un ulaştığı diğer h
 | `apeiron remote list` | Uzak depoları listeler | Tamamlandı |
 | `apeiron remote remove <name>` | Bir uzak depoyu unutur; kopyanın kendisine dokunulmaz | Tamamlandı |
 | `apeiron clone <url> <path> [--rate <hız>]` | Bir uzak kopyadan aynı parolayla yeni bir depo oluşturur, her ref'i pull eder ve uzak depoya `origin` adını verir; ikinci bir cihazı kurmanın yolu | Tamamlandı |
-| `apeiron peer serve [--listen <address>] [--pair]` | Şifreli bir depoyu kullanıcının diğer cihazlarına sunar; onlar onu `peer://<host>:<port>#<parmak izi>` uzak deposu olarak kullanır; `--pair` yeni bir cihazın onu on dakika boyunca kopyalamasına izin verir ([SYNC.tr.md](SYNC.tr.md) §7) | Tamamlandı |
+| `apeiron peer serve [--listen <address>] [--pair] [--no-announce]`, `apeiron peer find [--wait <seconds>]` | Şifreli bir depoyu kullanıcının diğer cihazlarına sunar; onlar onu `peer://<host>:<port>#<parmak izi>` uzak deposu olarak kullanır; `--pair` yeni bir cihazın onu on dakika boyunca kopyalamasına izin verir. `--no-announce` verilmezse yerel ağda duyurulur; `peer find` orada aynı depoyu sunan cihazları listeler ([SYNC.tr.md](SYNC.tr.md) §7) | Tamamlandı |
 | `apeiron sync <folder> <remote> [--ref <name>] [--mode two-way\|send\|receive] [--dry-run] [--rate <hız>] [--exclude <pattern>]... [--gitignore]` | Bir klasörü bir uzak depo üzerinden birkaç cihazda eşit tutar: yedekler, pull eder, birleştirir, klasörü değiştirir ve push eder ([SYNC.tr.md](SYNC.tr.md)); eklenen, silinen ve değişen dosyalar için `+`, `-` ve `~`, her çatışma için bir satır yazar | Tamamlandı |
 | `apeiron dotfiles add\|remove <path>...`, `dotfiles list`, `dotfiles sync <remote> [--mode two-way\|send\|receive] [--dry-run]` | Ev klasörünün `.bashrc` ve `.config/nvim` gibi seçilmiş dosyalarını birkaç cihazda eşit tutar ([SYNC.tr.md](SYNC.tr.md) §8) | Tamamlandı |
 | `apeiron ref create <name> [<snapshot>]` | Bir snapshot'ta (varsayılan `main`) dal gibi bir ref oluşturur ([BRANCH.tr.md](BRANCH.tr.md)) | Tamamlandı |
@@ -241,6 +241,7 @@ apeiron verify
 | S3 | `object_store` | Apache Arrow tarafından bakılır; S3'te koşullu yazma (ADR-018) |
 | tar, zip ve 7z dışa aktarma | `tar`, `zip`, `sevenz-rust2` | Saf Rust; arşivler standart `tar`, `unzip` ve `7z` araçlarıyla izinler ve sembolik bağlar korunarak açılır |
 | RAR içe aktarma | `rars` | Saf Rust, Apache-2.0; her RAR sürümünü okur, yalnızca okuma kısmı derlenir |
+| Yerel ağda cihaz bulma | `mdns-sd` | Saf Rust çoklu yayın DNS'i, MIT ya da Apache-2.0, yaygın kullanılır; bir sistem hizmeti gerektirmez |
 
 ## 8. Açık sorular
 

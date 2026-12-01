@@ -10,6 +10,7 @@
 mod accounts;
 mod audit;
 mod client;
+pub mod discover;
 mod git;
 mod git_ssh;
 mod oidc;

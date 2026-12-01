@@ -126,7 +126,19 @@ $ apeiron sync ~/Documents origin
 | Eşleştirme | `--pair`, on dakika boyunca bir cihazın belirteç olmadan okumasına da izin verir; böylece yeni bir cihaz, anahtara sahip olmadan önce kopyalayabilir. Okumak şifreli veriyi ve parolayla korunan anahtar dosyalarını verir (FORMAT.tr.md §14.2); bunu güvendiğiniz bir ağda kullanın |
 | Senkron | Sunan cihaz diğerleri gibi bir uzak depodur: senkron, push, pull ve `gc --remote` onun üzerinden çalışır. Sunmakla kendi klasörünü eşitlemez; öbür cihaza karşı `apeiron sync` çalıştırır |
 
-İki cihaz da ağda ulaşılabilir olmalıdır; yerel ağda adres olmadan birbirini bulmak yapılmaz.
+İki cihaz da ağda ulaşılabilir olmalıdır.
+
+### 7.1 Yerel ağda bir cihazı bulmak
+
+`apeiron peer serve`, `--no-announce` verilmedikçe ya da yalnızca bu bilgisayarı dinlemedikçe kendini yerel ağda çoklu yayın DNS'i ile `_apeiron._tcp` hizmeti olarak da duyurur. `apeiron peer find` üç saniye (`--wait <saniye>`) dinler ve aynı depoyu sunan cihazları, her birini uzak depo olarak eklenecek adresiyle listeler:
+
+```text
+$ apeiron peer find
+desktop 88a29239  peer://192.168.1.20:7865#88a29239…19
+Use one with: apeiron remote add <name> 'peer://192.168.1.20:7865#88a29239…19'
+```
+
+Duyuru hiçbir depoyu adlandırmaz: cihazın parmak izini, rastgele bir değeri ve bu değerden deponun veri anahtarıyla yapılmış bir etiketi taşır; böylece onu yalnızca anahtarı tutan bir cihaz tanır ve iki ağdaki duyurular tek bir depoya bağlanamaz. Bir cihazı bulmak güven konusunda hiçbir şeyi değiştirmez: bağlantı yine parmak izini denetler ve her istek yine belirteci gösterir (§7). Birçok misafir ve şirket ağı gibi çoklu yayını düşüren bir ağ yalnızca bulmayı kaybeder; adres yazıldığında yine çalışır.
 
 ## 8. Dotfiles
 
@@ -145,7 +157,7 @@ Liste de senkronlanır; bu yüzden yeni bir cihaz için yalnızca `apeiron clone
 
 | Konu | Nerede |
 | --- | --- |
-| Yerel ağda cihazları bulmak | Daha sonra; bir cihaz adresiyle anılır (bölüm 7) |
+| Yerel ağın ötesinde cihaz bulmak | Planlanmadı: çoklu yayın tek bir ağda kalır; başka yerdeki bir cihaz adresiyle anılır (bölüm 7) |
 | Eşitlenmeyen bir dosyayla cihaz başına seçim | Şimdilik `--exclude` karşılar |
 
 ## 10. Crate'ler
@@ -157,4 +169,4 @@ Liste de senkronlanır; bu yüzden yeni bir cihaz için yalnızca `apeiron clone
 | `apeiron` | `sync` işlemi (API.tr.md §8.3) | Tamamlandı |
 | `apeiron-cli` | `apeiron clone` | Tamamlandı |
 | `apeiron-cli`, `apeiron-daemon` | `apeiron sync`, `do = "sync"` | Tamamlandı |
-| `apeiron-remote`, `apeiron-server`, `apeiron-cli` | `peer://` uzak depoları, `apeiron peer serve` (bölüm 7) | Tamamlandı |
+| `apeiron-remote`, `apeiron-server`, `apeiron-cli` | `peer://` uzak depoları, `apeiron peer serve`, `apeiron peer find` (bölüm 7) | Tamamlandı |

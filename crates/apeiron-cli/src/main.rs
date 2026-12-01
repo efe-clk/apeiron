@@ -810,6 +810,15 @@ enum PeerCommand {
         /// can clone the repository
         #[arg(long)]
         pair: bool,
+        /// Do not announce it on the local network
+        #[arg(long)]
+        no_announce: bool,
+    },
+    /// List the devices on the local network that serve this repository
+    Find {
+        /// Seconds to listen for them
+        #[arg(long, default_value_t = 3)]
+        wait: u64,
     },
 }
 
@@ -3751,7 +3760,12 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
             Ok(0)
         }
         Command::Peer {
-            command: PeerCommand::Serve { listen, pair },
+            command:
+                PeerCommand::Serve {
+                    listen,
+                    pair,
+                    no_announce,
+                },
         } => {
             let path = cli.repo.clone().ok_or_else(|| {
                 Failure::Usage("no repository given; use --repo or set APEIRON_REPO".to_owned())
@@ -3770,7 +3784,7 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
             let identity = apeiron_server::PeerIdentity::for_repo(&state, &canonical)?;
             let fingerprint = identity.fingerprint()?;
             let token = repo.peer_token(&fingerprint)?;
-            drop(repo);
+            let host = gethostname::gethostname().to_string_lossy().into_owned();
             let server = apeiron_server::serve_peer(apeiron_server::PeerOptions {
                 repo: canonical,
                 listen,
@@ -3778,8 +3792,24 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
                 token,
                 pair,
             })?;
-            let host = gethostname::gethostname().to_string_lossy().into_owned();
             let port = server.address().port();
+            // Devices holding the key find it with `apeiron peer find`
+            // (SYNC.md §7.1); a network without multicast only loses that.
+            let _announced = if no_announce {
+                None
+            } else {
+                let at = std::net::SocketAddr::new(listen.ip(), port);
+                match apeiron_server::discover::announce(&host, at, &fingerprint, |n| {
+                    repo.peer_token(n)
+                }) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        eprintln!("warning: not announced on the local network: {}", e.message);
+                        None
+                    }
+                }
+            };
+            drop(repo);
             say!("On your other devices, with the same repository's key:");
             say!("  apeiron remote add {host} 'peer://{host}:{port}#{fingerprint}'");
             say!("  apeiron sync <folder> {host}");
@@ -3790,6 +3820,42 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
             }
             say!("Serving on {}; press Ctrl+C to stop.", server.address());
             server.wait();
+            Ok(0)
+        }
+        Command::Peer {
+            command: PeerCommand::Find { wait },
+        } => {
+            let repo = open(cli.repo, password_file)?;
+            if !repo.info().encrypted {
+                return Err(Failure::Usage(
+                    "only encrypted repositories are served by devices; this one is not".to_owned(),
+                ));
+            }
+            let found =
+                apeiron_server::discover::find(Duration::from_secs(wait), |n| repo.peer_token(n))?;
+            #[derive(Serialize)]
+            struct Shown {
+                name: String,
+                url: String,
+            }
+            let shown: Vec<Shown> = found
+                .iter()
+                .map(|f| Shown {
+                    name: f.name.clone(),
+                    url: f.url(),
+                })
+                .collect();
+            out.result(&shown, |shown| {
+                for f in shown {
+                    say!("{}  {}", f.name, f.url);
+                }
+                match shown.first() {
+                    Some(f) => say!("Use one with: apeiron remote add <name> '{}'", f.url),
+                    None => say!(
+                        "No device serves this repository here; run `apeiron peer serve` on one"
+                    ),
+                }
+            });
             Ok(0)
         }
         Command::Review { command } => {
