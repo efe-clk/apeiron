@@ -1195,6 +1195,40 @@ fn a_report_maps_to_the_gdpr_with_the_same_facts() {
     );
 }
 
+/// NIS2 shows the same facts as ISO/IEC 27001, under the measures of its
+/// Article 21(2) (REPORTS.md §3.1).
+#[test]
+fn a_report_maps_to_nis2_with_the_same_facts() {
+    let s = Setup::new();
+    s.ok(&["backup", &s.path("src")]);
+    let iso = s.json(&["report", "--standard", "iso27001"]);
+    let nis2 = s.json(&["report", "--standard", "nis2"]);
+    let of = |report: &serde_json::Value, id: &str| {
+        report["standard"]["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    assert_eq!(nis2["standard"]["controls"].as_array().unwrap().len(), 6);
+    for (from, to) in [
+        ("A.8.13", "Art. 21(2)(c) backups"),
+        ("A.5.30", "Art. 21(2)(c) recovery"),
+        ("A.8.15", "Art. 21(2)(b)"),
+        ("A.8.24", "Art. 21(2)(h)"),
+        ("A.5.15", "Art. 21(2)(i)"),
+        ("A.5.17", "Art. 21(2)(j)"),
+    ] {
+        let (a, b) = (of(&iso, from), of(&nis2, to));
+        assert_eq!(a["status"], b["status"], "{to}");
+        assert_eq!(a["facts"], b["facts"], "{to}");
+    }
+    let text = s.ok(&["report", "--standard", "nis2"]);
+    assert!(text.contains("## NIS2 Article 21(2)"), "{text}");
+}
+
 /// A report written to a file can be signed and checked (REPORTS.md §5.1).
 #[test]
 fn a_signed_report_is_checked() {

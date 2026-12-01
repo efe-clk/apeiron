@@ -33,7 +33,7 @@ apeiron --json report --verify --remotes --web > rapor-2026-10.json
 | `--tenant <ad>` | `--web` ile: dosyaları raporlanacak kiracı ([TENANTS.tr.md](TENANTS.tr.md)) | Yok |
 | `--all-tenants` | Her kiracı için bir rapor; her biri kiracının kendi deposunda (parola dosyasıyla açılır) ve `--web` ile kendi dosyalarında. Raporlar `---` ile ayrılarak art arda gelir ya da her birinde `tenant` alanı olan bir JSON dizisi oluşturur. Çıkış kodu, içlerindeki en kötüsüdür | Kapalı |
 | `--since <YYYY-AA-GG>` | `--web` ile: denetim olaylarını o günden itibaren sayar | 30 gün önce |
-| `--standard iso27001`, `--standard soc2`, `--standard gdpr` | Bir standardın maddelerine eşlenmiş gerçekleri ekler (§3.1) | Yok |
+| `--standard iso27001`, `--standard soc2`, `--standard gdpr`, `--standard nis2` | Bir standardın maddelerine eşlenmiş gerçekleri ekler (§3.1) | Yok |
 
 Rapor yalnızca okur; hiçbir şeyi değiştirmez. Metin biçimi, saklanmaya ya da PDF'e dönüştürülmeye hazır Markdown'dır; `--json` aynı içeriği başka programlar için verir. Zamanlanmış bir iş her ay bir tane oluşturabilir ([DAEMON.tr.md](DAEMON.tr.md) komutları yalnızca kendi işleriyle çalıştırır; bunun için sistemin zamanlayıcısını kullanın).
 
@@ -91,6 +91,17 @@ Kanıt snapshot kimlikleridir: bir kimlik, altındaki her baytı ve ondan öncek
 | Art. 5(1)(f) Protection against accidental loss | A.5.33 |
 | Art. 5(2) Accountability | A.8.15 |
 
+`--standard nis2` ile aynı gerçekler, AB'deki temel ve önemli kuruluşların alması gereken NIS2'nin (Direktif (AB) 2022/2555) 21(2). maddesindeki siber güvenlik risk yönetimi önlemleri altında görünür. (c) bendi, iş sürekliliği önlemleri arasında yedek yönetimini ve felaket kurtarmayı sayar ve bir yedekleme sisteminin en çok ilgilendiği bent odur; diğerleri kısmen karşılanır. Tablo direktifin yaygın kaynaklardaki özetlerinden yapıldı, kuruluşun güvenlik sorumlusu doğrulamalıdır; direktifi iç hukuka aktaran ulusal yasalar daha fazlasını isteyebilir.
+
+| Önlem | Aynı gerçekler |
+| --- | --- |
+| Md. 21(2)(c) Yedek yönetimi | A.8.13 |
+| Md. 21(2)(c) Felaket kurtarma | A.5.30 |
+| Md. 21(2)(b) Olay yönetimi | A.8.15 |
+| Md. 21(2)(h) Kriptografi ve şifreleme | A.8.24 |
+| Md. 21(2)(i) Erişim denetimi politikaları | A.5.15 |
+| Md. 21(2)(j) Çok faktörlü kimlik doğrulama | A.5.17 |
+
 ## 4. Bulgular
 
 | Düzey | Ne zaman |
@@ -130,7 +141,7 @@ apeiron report check report-2026-10.md --public-key 3b6a…
 
 | Konu | Nerede |
 | --- | --- |
-| KVKK ya da NIS2 gibi başka standartlara eşlemeler | Sonra, standardını adlandıran bir pilotla; §3.1 biçimi gösterir |
+| KVKK ya da DORA gibi başka standartlara eşlemeler | Sonra, standardını adlandıran bir pilotla; §3.1 biçimi gösterir |
 
 ## 7. Crate'ler
 

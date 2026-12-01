@@ -33,7 +33,7 @@ apeiron --json report --verify --remotes --web > report-2026-10.json
 | `--tenant <name>` | With `--web`: the tenant whose files to report on ([TENANTS.md](TENANTS.md)) | None |
 | `--all-tenants` | One report for each tenant, each on the tenant's own repository (opened with its password file) and, with `--web`, its own files; the reports follow one another, separated by `---`, or form a JSON array with a `tenant` field each. The exit code is the worst of them | Off |
 | `--since <YYYY-MM-DD>` | With `--web`: count audit events from that day | 30 days ago |
-| `--standard iso27001`, `--standard soc2`, `--standard gdpr` | Add the facts mapped to the controls of a standard (§3.1) | None |
+| `--standard iso27001`, `--standard soc2`, `--standard gdpr`, `--standard nis2` | Add the facts mapped to the controls of a standard (§3.1) | None |
 
 The report reads only; it changes nothing. Its text form is Markdown, ready to keep or turn into a PDF; `--json` gives the same content for other programs. A scheduled job can make one every month ([DAEMON.md](DAEMON.md) runs commands only through its own jobs, so use the system's scheduler for this).
 
@@ -91,6 +91,17 @@ With `--standard gdpr` the same facts appear under the articles of the GDPR (Reg
 | Art. 5(1)(f) Protection against accidental loss | A.5.33 |
 | Art. 5(2) Accountability | A.8.15 |
 
+With `--standard nis2` the same facts appear under the cybersecurity risk-management measures of NIS2 (Directive (EU) 2022/2555), Article 21(2), which essential and important entities in the EU must take. Its point (c) names backup management and disaster recovery among business continuity measures, and it is the one a backup system bears on most; the others are covered in part. The table was made from the directive's text as summarised in common sources, and the entity's security officer should confirm it; national laws that transpose the directive may ask for more.
+
+| Measure | Same facts as |
+| --- | --- |
+| Art. 21(2)(c) Backup management | A.8.13 |
+| Art. 21(2)(c) Disaster recovery | A.5.30 |
+| Art. 21(2)(b) Incident handling | A.8.15 |
+| Art. 21(2)(h) Cryptography and encryption | A.8.24 |
+| Art. 21(2)(i) Access control policies | A.5.15 |
+| Art. 21(2)(j) Multi-factor authentication | A.5.17 |
+
 ## 4. Findings
 
 | Level | When |
@@ -130,7 +141,7 @@ The signature covers the report's bytes exactly, so even a changed space breaks 
 
 | Item | Where |
 | --- | --- |
-| Mappings to other standards, such as NIS2 | Later, with a pilot that names its standard; §3.1 shows the form |
+| Mappings to other standards, such as KVKK or DORA | Later, with a pilot that names its standard; §3.1 shows the form |
 
 ## 7. Crates
 

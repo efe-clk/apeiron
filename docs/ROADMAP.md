@@ -123,7 +123,7 @@ Every work item is done (2026-10-30); the stage ends with its exit criterion, th
 | Need | Asked for in | What happens today |
 | --- | --- | --- |
 | Measuring the performance targets on a Raspberry Pi 4 | [VISION.md](VISION.md), [API.md](API.md) §4 | Measured on a stronger computer ([PERFORMANCE.md](PERFORMANCE.md)); it needs the device |
-| More standards in reports | [REPORTS.md](REPORTS.md) §6 | ISO/IEC 27001, SOC 2 and the GDPR |
+| More standards in reports | [REPORTS.md](REPORTS.md) §6 | ISO/IEC 27001, SOC 2, the GDPR and NIS2 |
 | Format upgrade tool | [FORMAT.md](FORMAT.md) §18 | The format is at version 1 |
 
 ## 9. After the first release
@@ -166,7 +166,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 10 | Finding devices on the local network ([SYNC.md](SYNC.md) §9) | Done |
 | 11 | Mounting a remote without a local repository ([MOUNT.md](MOUNT.md) §5) | Done |
 | 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Done; tried with MongoDB 8.0 |
-| 13 | NIS2 in reports ([REPORTS.md](REPORTS.md) §6) | Waiting |
+| 13 | NIS2 in reports ([REPORTS.md](REPORTS.md) §6) | Done |
 | 14 | A plugin that merges XML ([TEXT.md](TEXT.md) §5) | Waiting |
 | 15 | Trees and search results in pages ([API.md](API.md) §4) | Waiting |
 | 16 | Sync and verification rules as policy ([ARCHITECTURE.md](ARCHITECTURE.md)) | Waiting |

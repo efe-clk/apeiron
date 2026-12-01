@@ -15,6 +15,8 @@ pub(crate) enum Standard {
     Soc2,
     /// The GDPR, Articles 5 and 32
     Gdpr,
+    /// NIS2, Directive (EU) 2022/2555, Article 21(2)
+    Nis2,
 }
 
 /// What the report shows for a control.
@@ -50,6 +52,7 @@ pub(crate) fn map(standard: Standard, full: &FullReport) -> Mapping {
         Standard::Iso27001 => iso27001(full),
         Standard::Soc2 => same_facts(full, "SOC 2 Trust Services Criteria", &SOC2),
         Standard::Gdpr => same_facts(full, "GDPR Articles 5 and 32", &GDPR),
+        Standard::Nis2 => same_facts(full, "NIS2 Article 21(2)", &NIS2),
     }
 }
 
@@ -284,6 +287,16 @@ const SOC2: [(&str, &str, &str); 7] = [
 
 /// The articles of the GDPR that the facts behind an ISO/IEC 27001 control
 /// bear on, in the same form as `SOC2`.
+/// The measures of NIS2 Article 21(2) the facts bear on (REPORTS.md §3.1).
+const NIS2: [(&str, &str, &str); 6] = [
+    ("A.8.13", "Art. 21(2)(c) backups", "Backup management"),
+    ("A.5.30", "Art. 21(2)(c) recovery", "Disaster recovery"),
+    ("A.8.15", "Art. 21(2)(b)", "Incident handling"),
+    ("A.8.24", "Art. 21(2)(h)", "Cryptography and encryption"),
+    ("A.5.15", "Art. 21(2)(i)", "Access control policies"),
+    ("A.5.17", "Art. 21(2)(j)", "Multi-factor authentication"),
+];
+
 const GDPR: [(&str, &str, &str); 6] = [
     ("A.8.24", "Art. 32(1)(a)", "Encryption of personal data"),
     ("A.5.30", "Art. 32(1)(b)", "Availability and resilience"),

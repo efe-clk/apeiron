@@ -123,7 +123,7 @@ Her iş tamamlandı (2026-10-30); aşama, çıkış kriteri olan ilk kurumsal pi
 | İhtiyaç | İsteyen belge | Bugün ne oluyor |
 | --- | --- | --- |
 | Performans hedeflerini Raspberry Pi 4'te ölçmek | [VISION.tr.md](VISION.tr.md), [API.tr.md](API.tr.md) §4 | Daha güçlü bir bilgisayarda ölçüldü ([PERFORMANCE.tr.md](PERFORMANCE.tr.md)); cihaz gerekir |
-| Raporlarda başka standartlar | [REPORTS.tr.md](REPORTS.tr.md) §6 | ISO/IEC 27001, SOC 2 ve GDPR |
+| Raporlarda başka standartlar | [REPORTS.tr.md](REPORTS.tr.md) §6 | ISO/IEC 27001, SOC 2, GDPR ve NIS2 |
 | Format yükseltme aracı | [FORMAT.tr.md](FORMAT.tr.md) §18 | Format 1. sürümde |
 
 ## 9. İlk sürümden sonra
@@ -166,7 +166,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 10 | Yerel ağdaki cihazları bulma ([SYNC.tr.md](SYNC.tr.md) §9) | Tamamlandı |
 | 11 | Yerel depo olmadan bir uzak hedefi bağlama ([MOUNT.tr.md](MOUNT.tr.md) §5) | Tamamlandı |
 | 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Tamamlandı; MongoDB 8.0 ile denendi |
-| 13 | Raporlarda NIS2 ([REPORTS.tr.md](REPORTS.tr.md) §6) | Bekliyor |
+| 13 | Raporlarda NIS2 ([REPORTS.tr.md](REPORTS.tr.md) §6) | Tamamlandı |
 | 14 | XML birleştiren bir eklenti ([TEXT.tr.md](TEXT.tr.md) §5) | Bekliyor |
 | 15 | Ağaçların ve arama sonuçlarının sayfa sayfa dönmesi ([API.tr.md](API.tr.md) §4) | Bekliyor |
 | 16 | Senkron ve doğrulama kurallarının politika olması ([ARCHITECTURE.tr.md](ARCHITECTURE.tr.md)) | Bekliyor |
