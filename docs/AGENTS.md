@@ -11,7 +11,7 @@
 | `apeiron checkpoint save [<folder>] [--session <id>] [--message <text>] [--hook]` | Records the folder (default: the current one) as a checkpoint, if it changed since the last one |
 | `apeiron checkpoint list [<folder>]` | Lists the folder's checkpoints, newest first, with their session |
 | `apeiron checkpoint undo [<folder>] [--session] [--to <checkpoint>] [--dry-run]` | Makes the folder hold what it held before the agent's last turn; `--session` before its whole last session; `--to` a given checkpoint |
-| `apeiron mcp` | Serves the repository to an agent through the Model Context Protocol on standard input and output (§4) |
+| `apeiron mcp [--write]` | Serves the repository to an agent through the Model Context Protocol on standard input and output; read-only unless `--write` (§4) |
 
 Without `--repo` (or `APEIRON_REPO`), checkpoints go into a repository of the user's own, made when first needed in the data folder (`~/.local/share/apeiron/checkpoints` on Linux). `apeiron mcp` uses the same one when no repository is given.
 
@@ -52,7 +52,7 @@ The checkpoint made when the user asks something (`UserPromptSubmit`) starts a t
 
 ## 4. Model Context Protocol
 
-`apeiron mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io) on standard input and output, so an agent can look into the history of a repository: what a file held before, what changed between two backups, where a text was. It changes nothing.
+`apeiron mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io) on standard input and output, so an agent can look into the history of a repository: what a file held before, what changed between two backups, where a text was. It changes nothing unless it is started with `--write`.
 
 | Tool | Gives |
 | --- | --- |
@@ -63,13 +63,24 @@ The checkpoint made when the user asks something (`UserPromptSubmit`) starts a t
 | `diff`, `diff_text` | The changed paths, and the changed lines of text files, between two snapshots |
 | `search` | Files by name and text in a snapshot or its whole history (SEARCH.md) |
 
-For Claude Code: `claude mcp add apeiron -- apeiron mcp`, or with a repository: `claude mcp add apeiron -- apeiron --repo /path/to/repo mcp`. The tools go through `apeiron::json`, the same operations as the C ABI and the pages.
+With `--write` four more tools change the repository or a folder. Each one keeps what it replaces, so it can be undone, and each is marked for the agent as changing things; a folder relative to where the server runs is taken from there.
+
+| Tool | Does |
+| --- | --- |
+| `checkpoint` | Records a folder as a checkpoint, as `checkpoint save` does, if it changed |
+| `undo` | Makes a folder hold what it held before the agent's last turn, or a checkpoint it names, as `checkpoint undo` does; what it holds is recorded first |
+| `create_branch` | Makes a new ref pointing to a snapshot |
+| `restore` | Writes a snapshot, or a file or folder of it, into a folder; files already there are replaced only with `overwrite` (CLI.md §3) |
+
+None of them deletes a ref, moves an existing one, or runs a merge: an agent that wants its work in a branch asks for a review (REVIEW.md).
+
+For Claude Code: `claude mcp add apeiron -- apeiron mcp` (or `… mcp --write`), or with a repository: `claude mcp add apeiron -- apeiron --repo /path/to/repo mcp`. The tools go through `apeiron::json`, the same operations as the C ABI and the pages.
 
 ## 5. Not part of this work item
 
 | Item | Where |
 | --- | --- |
-| Tools that change the repository through MCP | Later; an agent changes files, and checkpoints record them |
+| MCP tools that delete or move refs, or merge | Not planned: a mistake there loses history an agent cannot see; people merge through reviews |
 | Hooks for other agents than Claude Code | Any agent that can run a command uses `checkpoint save`; ready settings for others come with their users |
 
 ## 6. Crates

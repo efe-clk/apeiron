@@ -1919,6 +1919,137 @@ fn an_agent_reads_history_through_mcp() {
     assert_eq!(replies[3]["result"]["isError"], true);
 }
 
+/// `apeiron mcp --write` lets an agent record a checkpoint, undo its work,
+/// make a branch and restore a file; without it those tools are not there
+/// (AGENTS.md §4).
+#[test]
+fn an_agent_changes_the_repository_through_mcp_only_when_allowed() {
+    use std::io::{BufRead, BufReader, Write};
+    let s = Setup::new();
+    s.ok(&["backup", &s.path("src")]);
+    let work = s.root.join("work");
+    fs::create_dir(&work).unwrap();
+    fs::write(work.join("plan.md"), "first plan").unwrap();
+    let start = |write: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_apeiron"));
+        command.arg("mcp");
+        if write {
+            command.arg("--write");
+        }
+        command
+            .env("APEIRON_REPO", s.repo())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let mut id = 0;
+    let mut ask = |child: &mut std::process::Child, method: &str, params: serde_json::Value| {
+        id += 1;
+        let message =
+            serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()["result"].clone()
+    };
+    let tool = |name: &str, arguments: serde_json::Value| serde_json::json!({"name": name, "arguments": arguments});
+    let folder = work.to_str().unwrap();
+
+    let mut reader = start(false);
+    let tools = ask(&mut reader, "tools/list", serde_json::json!({}));
+    let names: Vec<&str> = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(!names.contains(&"checkpoint"), "{names:?}");
+    let refused = ask(
+        &mut reader,
+        "tools/call",
+        tool("checkpoint", serde_json::json!({"folder": folder})),
+    );
+    assert_eq!(refused["isError"], true);
+    drop(reader.stdin.take());
+    reader.wait().unwrap();
+
+    let mut writer = start(true);
+    let tools = ask(&mut writer, "tools/list", serde_json::json!({}));
+    let undo = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "undo")
+        .unwrap();
+    assert_eq!(undo["annotations"]["destructiveHint"], true);
+    let saved = ask(
+        &mut writer,
+        "tools/call",
+        tool(
+            "checkpoint",
+            serde_json::json!({"folder": folder, "message": "before"}),
+        ),
+    );
+    assert!(saved["isError"].is_null(), "{saved}");
+    fs::write(work.join("plan.md"), "a worse plan").unwrap();
+    ask(
+        &mut writer,
+        "tools/call",
+        tool("checkpoint", serde_json::json!({"folder": folder})),
+    );
+    let undone = ask(
+        &mut writer,
+        "tools/call",
+        tool("undo", serde_json::json!({"folder": folder})),
+    );
+    assert!(undone["isError"].is_null(), "{undone}");
+    assert_eq!(
+        fs::read_to_string(work.join("plan.md")).unwrap(),
+        "first plan"
+    );
+
+    let branch = ask(
+        &mut writer,
+        "tools/call",
+        tool(
+            "create_branch",
+            serde_json::json!({"name": "try/idea", "snapshot": "main"}),
+        ),
+    );
+    assert!(branch["isError"].is_null(), "{branch}");
+    fs::write(work.join("a.txt"), "mine").unwrap();
+    let kept = ask(
+        &mut writer,
+        "tools/call",
+        tool(
+            "restore",
+            serde_json::json!({"snapshot": "try/idea", "path": "a.txt", "target": folder}),
+        ),
+    );
+    assert_eq!(kept["isError"], true, "the folder holds files");
+    let restored = ask(
+        &mut writer,
+        "tools/call",
+        tool(
+            "restore",
+            serde_json::json!({"snapshot": "try/idea", "path": "a.txt", "target": folder, "overwrite": true}),
+        ),
+    );
+    assert!(restored["isError"].is_null(), "{restored}");
+    assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "first");
+    assert_eq!(
+        fs::read_to_string(work.join("plan.md")).unwrap(),
+        "first plan"
+    );
+    drop(writer.stdin.take());
+    writer.wait().unwrap();
+}
+
 /// `backup --source docker:<volume>` reads a Docker volume, when Docker is
 /// there (CONSISTENT.md).
 #[test]

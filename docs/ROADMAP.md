@@ -162,7 +162,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 6 | Single Logout of SAML ([IDENTITY.md](IDENTITY.md) §7) | Done; not tried with Keycloak yet |
 | 7 | Required approvals and comments on one line ([REVIEW.md](REVIEW.md) §5) | Done |
 | 8 | Spans inside a job and trace context from a caller ([DAEMON.md](DAEMON.md) §10) | Done; tried with Jaeger 2.11 |
-| 9 | MCP tools that change the repository ([AGENTS.md](AGENTS.md) §5) | Waiting |
+| 9 | MCP tools that change the repository ([AGENTS.md](AGENTS.md) §5) | Done |
 | 10 | Finding devices on the local network ([SYNC.md](SYNC.md) §9) | Waiting |
 | 11 | Mounting a remote without a local repository ([MOUNT.md](MOUNT.md) §5) | Waiting |
 | 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Waiting |

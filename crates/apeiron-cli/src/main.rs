@@ -145,8 +145,14 @@ enum Command {
         command: CheckpointCommand,
     },
     /// Give an AI agent the history of the repository through the Model
-    /// Context Protocol, on standard input and output; read-only
-    Mcp,
+    /// Context Protocol, on standard input and output; read-only unless
+    /// --write
+    Mcp {
+        /// Also let the agent record and undo checkpoints, make branches and
+        /// restore files
+        #[arg(long)]
+        write: bool,
+    },
     /// Show every snapshot as a read-only folder at an empty folder, until
     /// Ctrl+C or until it is unmounted (Linux)
     Mount {
@@ -4630,9 +4636,9 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
         Command::Dotfiles { command } => run_dotfiles(out, cli.repo, password_file, command),
         Command::Mount { mountpoint } => run_mount(cli.repo, password_file, &mountpoint),
         Command::Checkpoint { command } => run_checkpoint(out, cli.repo, password_file, command),
-        Command::Mcp => {
+        Command::Mcp { write } => {
             let repo = agents::repository(cli.repo, password_file)?;
-            mcp::serve(&repo)
+            mcp::serve(&repo, write)
                 .map_err(|e| Failure::Usage(format!("standard input or output: {e}")))?;
             Ok(0)
         }

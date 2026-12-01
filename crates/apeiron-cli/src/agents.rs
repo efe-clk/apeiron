@@ -97,6 +97,18 @@ pub(crate) fn save(
     event: Option<&str>,
     message: Option<String>,
 ) -> Result<(apeiron::ObjectId, bool), Failure> {
+    let request = save_request(folder, session, event, message);
+    let report = watch(out, repo.backup(request)?)?;
+    Ok((report.snapshot, !report.same))
+}
+
+/// The backup that records `folder` as a checkpoint.
+pub(crate) fn save_request(
+    folder: &Path,
+    session: Option<&str>,
+    event: Option<&str>,
+    message: Option<String>,
+) -> BackupRequest {
     let mut request = BackupRequest::new(folder, ref_of(folder));
     request.exclude = LEFT_OUT.iter().map(|p| (*p).to_owned()).collect();
     request.skip_same = true;
@@ -112,8 +124,7 @@ pub(crate) fn save(
     if let Some(e) = event {
         request.meta.push((EVENT.to_owned(), e.to_owned()));
     }
-    let report = watch(out, repo.backup(request)?)?;
-    Ok((report.snapshot, !report.same))
+    request
 }
 
 fn meta<'a>(s: &'a SnapshotInfo, key: &str) -> Option<&'a str> {
@@ -170,13 +181,17 @@ pub(crate) fn restore(
     target: &SnapshotInfo,
     dry_run: bool,
 ) -> Result<apeiron::SwitchReport, Failure> {
-    let request = SwitchRequest {
+    watch(out, repo.switch(switch_request(folder, target, dry_run))?)
+}
+
+/// What makes `folder` hold the checkpoint `target`.
+pub(crate) fn switch_request(folder: &Path, target: &SnapshotInfo, dry_run: bool) -> SwitchRequest {
+    SwitchRequest {
         snapshot: target.id.to_hex(),
         folder: folder.to_path_buf(),
         dry_run,
         exclude: LEFT_OUT.iter().map(|p| (*p).to_owned()).collect(),
-    };
-    watch(out, repo.switch(request)?)
+    }
 }
 
 pub(crate) fn folder(given: Option<PathBuf>) -> Result<PathBuf, Failure> {

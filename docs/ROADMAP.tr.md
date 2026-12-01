@@ -162,7 +162,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 6 | SAML ile tek oturum kapatma ([IDENTITY.tr.md](IDENTITY.tr.md) §7) | Tamamlandı; Keycloak ile henüz denenmedi |
 | 7 | Zorunlu onaylar ve tek satıra yorum ([REVIEW.tr.md](REVIEW.tr.md) §5) | Tamamlandı |
 | 8 | İş içindeki adımlar ve çağırandan gelen iz bağlamı ([DAEMON.tr.md](DAEMON.tr.md) §10) | Tamamlandı; Jaeger 2.11 ile denendi |
-| 9 | Depoyu değiştiren MCP araçları ([AGENTS.tr.md](AGENTS.tr.md) §5) | Bekliyor |
+| 9 | Depoyu değiştiren MCP araçları ([AGENTS.tr.md](AGENTS.tr.md) §5) | Tamamlandı |
 | 10 | Yerel ağdaki cihazları bulma ([SYNC.tr.md](SYNC.tr.md) §9) | Bekliyor |
 | 11 | Yerel depo olmadan bir uzak hedefi bağlama ([MOUNT.tr.md](MOUNT.tr.md) §5) | Bekliyor |
 | 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Bekliyor |

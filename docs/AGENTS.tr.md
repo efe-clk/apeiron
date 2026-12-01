@@ -11,7 +11,7 @@
 | `apeiron checkpoint save [<folder>] [--session <id>] [--message <text>] [--hook]` | Klasörü (varsayılan: şimdiki) son kontrol noktasından beri değiştiyse bir kontrol noktası olarak kaydeder |
 | `apeiron checkpoint list [<folder>]` | Klasörün kontrol noktalarını, en yenisi önce, oturumlarıyla listeler |
 | `apeiron checkpoint undo [<folder>] [--session] [--to <checkpoint>] [--dry-run]` | Klasörün, ajanın son turundan önce tuttuğunu tutmasını sağlar; `--session` bütün son oturumundan öncesine; `--to` verilen bir kontrol noktasına |
-| `apeiron mcp` | Depoyu standart giriş ve çıkış üzerinden Model Context Protocol ile bir ajana sunar (§4) |
+| `apeiron mcp [--write]` | Depoyu standart giriş ve çıkış üzerinden Model Context Protocol ile bir ajana sunar; `--write` yoksa yalnızca okunur (§4) |
 
 `--repo` (ya da `APEIRON_REPO`) olmadan kontrol noktaları, kullanıcının kendine ait ve ilk gerektiğinde veri klasöründe oluşturulan bir depoya gider (Linux'ta `~/.local/share/apeiron/checkpoints`). Depo verilmezse `apeiron mcp` de aynısını kullanır.
 
@@ -52,7 +52,7 @@ Kullanıcı bir şey sorduğunda (`UserPromptSubmit`) alınan kontrol noktası b
 
 ## 4. Model Context Protocol
 
-`apeiron mcp`, standart giriş ve çıkış üzerinde bir [Model Context Protocol](https://modelcontextprotocol.io) sunucusudur; böylece bir ajan bir deponun geçmişine bakabilir: bir dosyanın önceden ne tuttuğu, iki yedek arasında neyin değiştiği, bir metnin nerede olduğu. Hiçbir şeyi değiştirmez.
+`apeiron mcp`, standart giriş ve çıkış üzerinde bir [Model Context Protocol](https://modelcontextprotocol.io) sunucusudur; böylece bir ajan bir deponun geçmişine bakabilir: bir dosyanın önceden ne tuttuğu, iki yedek arasında neyin değiştiği, bir metnin nerede olduğu. `--write` ile başlatılmadıkça hiçbir şeyi değiştirmez.
 
 | Araç | Verdiği |
 | --- | --- |
@@ -63,13 +63,24 @@ Kullanıcı bir şey sorduğunda (`UserPromptSubmit`) alınan kontrol noktası b
 | `diff`, `diff_text` | İki snapshot arasında değişen yollar ve metin dosyalarının değişen satırları |
 | `search` | Bir snapshot'ta ya da bütün geçmişinde ada ve metne göre dosyalar (SEARCH.tr.md) |
 
-Claude Code için: `claude mcp add apeiron -- apeiron mcp` ya da bir depoyla: `claude mcp add apeiron -- apeiron --repo /path/to/repo mcp`. Araçlar `apeiron::json` üzerinden gider; C ABI'nin ve sayfaların işlemleriyle aynıdır.
+`--write` ile dört araç daha depoyu ya da bir klasörü değiştirir. Her biri yerini aldığını saklar, böylece geri alınabilir; her biri ajana bir şeyleri değiştiren araç olarak işaretlenir; göreli bir klasör sunucunun çalıştığı yerden alınır.
+
+| Araç | Yaptığı |
+| --- | --- |
+| `checkpoint` | Bir klasörü, değiştiyse, `checkpoint save` gibi bir kontrol noktası olarak kaydeder |
+| `undo` | Bir klasörün, ajanın son turundan önce tuttuğunu ya da adlandırdığı bir kontrol noktasını tutmasını `checkpoint undo` gibi sağlar; önce şimdi tuttuğu kaydedilir |
+| `create_branch` | Bir snapshot'ı gösteren yeni bir ref oluşturur |
+| `restore` | Bir snapshot'ı ya da onun bir dosyasını veya klasörünü bir klasöre yazar; orada olan dosyalar yalnızca `overwrite` ile değiştirilir (CLI.tr.md §3) |
+
+Hiçbiri bir ref'i silmez, var olan bir ref'i taşımaz ya da birleştirme yapmaz: işini bir dala almak isteyen ajan bir inceleme ister (REVIEW.tr.md).
+
+Claude Code için: `claude mcp add apeiron -- apeiron mcp` (ya da `… mcp --write`) veya bir depoyla: `claude mcp add apeiron -- apeiron --repo /path/to/repo mcp`. Araçlar `apeiron::json` üzerinden gider; C ABI'nin ve sayfaların işlemleriyle aynıdır.
 
 ## 5. Bu işin parçası olmayanlar
 
 | Konu | Nerede |
 | --- | --- |
-| MCP üzerinden depoyu değiştiren araçlar | Daha sonra; bir ajan dosyaları değiştirir, kontrol noktaları onları kaydeder |
+| Ref silen ya da taşıyan veya birleştirme yapan MCP araçları | Planlanmadı: oradaki bir hata, ajanın göremediği geçmişi kaybettirir; insanlar incelemeler üzerinden birleştirir |
 | Claude Code dışındaki ajanlar için kancalar | Komut çalıştırabilen her ajan `checkpoint save`'i kullanır; diğerleri için hazır ayarlar kullanıcılarıyla gelir |
 
 ## 6. Crate'ler
