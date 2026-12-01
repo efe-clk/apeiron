@@ -43,6 +43,9 @@ pub struct ReviewEvent {
     /// The file a comment is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// The line of that file a comment is about, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
     /// For `open`, `approve`, `request_changes` and `merge`: the snapshot
     /// `from` pointed to then; a merge merges that one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,6 +88,9 @@ pub struct Review {
     pub approvals: Vec<String>,
     /// Who asked for changes and has not approved since.
     pub changes_requested: Vec<String>,
+    /// Approvals it needs: those a rule asks of `into`, at least one.
+    #[serde(default = "one")]
+    pub required: u32,
     /// Whether `merge_review` would merge it now.
     pub ready: bool,
     /// Every step, oldest first.
@@ -120,6 +126,9 @@ pub struct ReviewNoteRequest {
     pub text: Option<String>,
     #[serde(default)]
     pub path: Option<String>,
+    /// With `path`, the line of the file, from 1.
+    #[serde(default)]
+    pub line: Option<u32>,
     #[serde(default)]
     pub author: Option<String>,
 }
@@ -140,6 +149,42 @@ pub struct MergeReviewRequest {
     pub message: Option<String>,
     #[serde(default)]
     pub author: Option<String>,
+}
+
+/// A rule that a ref changes only by merging a review with enough
+/// approvals (REVIEW.md §2.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ReviewRule {
+    /// A ref name, or the start of names followed by `*`.
+    pub refs: String,
+    /// The approvals a review into these refs needs; 0 removes the rule.
+    pub approvals: u32,
+    pub author: String,
+    /// Unix time in seconds.
+    pub time: u64,
+}
+
+/// Sets how many approvals a review into `refs` needs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RequireReviewRequest {
+    pub refs: String,
+    /// 0 removes the rule.
+    pub approvals: u32,
+    #[serde(default)]
+    pub author: Option<String>,
+}
+
+const MAX_APPROVALS: u32 = 100;
+
+fn one() -> u32 {
+    1
+}
+
+fn rule_matches(refs: &str, name: &str) -> bool {
+    match refs.strip_suffix('*') {
+        Some(prefix) => name.starts_with(prefix),
+        None => refs == name,
+    }
 }
 
 /// The review after the merge, and the merge.
@@ -202,6 +247,16 @@ fn parse_name(name: &str) -> Option<&str> {
     (id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
 }
 
+/// The approvals the rules ask of a review into `name`; 0 when none does.
+fn required_by(rules: &[ReviewRule], name: &str) -> u32 {
+    rules
+        .iter()
+        .filter(|r| rule_matches(&r.refs, name))
+        .map(|r| r.approvals)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Builds a review from its steps.
 fn build(id: &str, events: Vec<ReviewEvent>, current: Option<ObjectId>) -> Option<Review> {
     let open = events.first().filter(|e| e.action == ReviewAction::Open)?;
@@ -216,6 +271,7 @@ fn build(id: &str, events: Vec<ReviewEvent>, current: Option<ObjectId>) -> Optio
         snapshot: current,
         approvals: Vec::new(),
         changes_requested: Vec::new(),
+        required: 1,
         ready: false,
         events: Vec::new(),
     };
@@ -320,6 +376,7 @@ impl Repository {
                     time: now(),
                     text: check_text(request.text.as_deref())?,
                     path: None,
+                    line: None,
                     snapshot: Some(snapshot),
                     from: Some(request.from.clone()),
                     into: Some(request.into.clone()),
@@ -372,6 +429,12 @@ impl Repository {
                 Some(p) if p.contains('\n') => return Err(invalid("a path is one line")),
                 Some(p) => Some(p.to_owned()),
             };
+            let line = match request.line {
+                None => None,
+                Some(_) if path.is_none() => return Err(invalid("a line needs the file's path")),
+                Some(0) => return Err(invalid("lines are counted from 1")),
+                Some(n) => Some(n),
+            };
             self.put_event(
                 &review.id,
                 &ReviewEvent {
@@ -380,6 +443,7 @@ impl Repository {
                     time: now(),
                     text,
                     path,
+                    line,
                     snapshot,
                     from: None,
                     into: None,
@@ -404,8 +468,8 @@ impl Repository {
                 (ReviewState::Open, Some(s)) if review.ready => s,
                 (ReviewState::Open, _) => {
                     return Err(conflict(format!(
-                        "review {} is not ready: it needs an approval of what {} holds now and no request for changes",
-                        review.id, review.from
+                        "review {} is not ready: it needs {} approval(s) of what {} holds now and no request for changes",
+                        review.id, review.required, review.from
                     )));
                 }
                 _ => return Err(conflict(format!("review {} is not open", review.id))),
@@ -422,7 +486,7 @@ impl Repository {
                 author: Some(author.clone()),
                 dry_run: true,
             };
-            let trial = self.merge(&merge)?;
+            let trial = self.merge_reviewed(&merge)?;
             if !trial.conflicts.is_empty() {
                 return Err(conflict(format!(
                     "merging {} into {} makes {} conflict copies; merge {} into {} first and ask for an approval again",
@@ -433,7 +497,7 @@ impl Repository {
                     review.from
                 )));
             }
-            let report = self.merge(&MergeRequest {
+            let report = self.merge_reviewed(&MergeRequest {
                 dry_run: false,
                 ..merge
             })?;
@@ -445,6 +509,7 @@ impl Repository {
                     time: now(),
                     text: None,
                     path: None,
+                    line: None,
                     snapshot: Some(snapshot),
                     from: None,
                     into: None,
@@ -464,18 +529,23 @@ impl Repository {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let name = format!("{id}-{nanos:020}-{}.json", random_hex(id));
-        let data = serde_json::to_vec_pretty(event)
+        let message = format!("review {id}: {:?}", event.action).to_lowercase();
+        self.put_review_file(name, event, &message)
+    }
+
+    /// Adds one file to the ref of reviews.
+    fn put_review_file(&self, name: String, value: &impl Serialize, message: &str) -> Result<()> {
+        let data = serde_json::to_vec_pretty(value)
             .map_err(|e| Error::new(ErrorKind::Internal, e.to_string()))?;
         let _writer = self.lock_writer();
         let _lock = core::RepoLock::shared(self.path())?;
         let mut core = self.read().reopen()?;
-        let message = format!("review {id}: {:?}", event.action).to_lowercase();
         let stored = services::put_files(
             &mut core,
             REVIEWS_REF,
             &[(name.into_bytes(), data)],
             &[],
-            &message,
+            message,
         );
         *self.write() = core;
         stored?;
@@ -538,6 +608,94 @@ impl Repository {
                 reviews.push(review);
             }
         }
+        let rules = self.review_rules()?;
+        for review in &mut reviews {
+            review.required = required_by(&rules, &review.into).max(1);
+            review.ready &= review.approvals.len() >= review.required as usize;
+        }
         Ok(reviews)
+    }
+
+    /// The rules in force, by refs (REVIEW.md §2.1).
+    pub fn review_rules(&self) -> Result<Vec<ReviewRule>> {
+        let entries = match self.list(&ListRequest {
+            snapshot: REVIEWS_REF.to_owned(),
+            path: Name::default(),
+        }) {
+            Ok(entries) => entries,
+            Err(e) if e.kind == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        // File names start with the time, so the latest rule of each refs
+        // comes last.
+        let mut latest: BTreeMap<String, ReviewRule> = BTreeMap::new();
+        for e in entries {
+            let name = e.name.to_string();
+            if !name.starts_with("rule-") || !name.ends_with(".json") {
+                continue;
+            }
+            let mut data = Vec::new();
+            self.read_file(
+                &ListRequest {
+                    snapshot: REVIEWS_REF.to_owned(),
+                    path: e.name.clone(),
+                },
+                &mut data,
+            )?;
+            let rule: ReviewRule = serde_json::from_slice(&data).map_err(|err| {
+                Error::new(
+                    ErrorKind::Corrupt,
+                    format!("{REVIEWS_REF}/{name} is not a review rule: {err}"),
+                )
+            })?;
+            latest.insert(rule.refs.clone(), rule);
+        }
+        Ok(latest.into_values().filter(|r| r.approvals > 0).collect())
+    }
+
+    /// Sets how many approvals a review into `refs` needs; 0 removes the
+    /// rule. A ref a rule covers then changes only by merging such a review.
+    pub fn require_review(&self, request: &RequireReviewRequest) -> Result<Vec<ReviewRule>> {
+        let detail = Some(request.refs.clone());
+        let result = (|| {
+            let author = author_or_user(request.author.as_deref())?;
+            let prefix = request.refs.strip_suffix('*').unwrap_or(&request.refs);
+            if !prefix.is_empty() {
+                core::validate_ref_name(prefix.trim_end_matches('/'))?;
+            }
+            if request.refs.starts_with("apeiron/") {
+                return Err(invalid("the refs of Apeiron itself cannot need reviews"));
+            }
+            if request.approvals > MAX_APPROVALS {
+                return Err(invalid(format!("at most {MAX_APPROVALS} approvals")));
+            }
+            let rule = ReviewRule {
+                refs: request.refs.clone(),
+                approvals: request.approvals,
+                author,
+                time: now(),
+            };
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let name = format!("rule-{nanos:020}-{}.json", random_hex(&rule.refs));
+            self.put_review_file(name, &rule, &format!("review rule {}", rule.refs))?;
+            self.review_rules()
+        })();
+        self.recorded("require-review", None, detail, result)
+    }
+
+    /// Fails when a rule says `name` changes only by merging a review.
+    pub(crate) fn check_unreviewed(&self, name: &str) -> Result<()> {
+        if name == REVIEWS_REF {
+            return Ok(());
+        }
+        let needed = required_by(&self.review_rules()?, name);
+        if needed > 0 {
+            return Err(conflict(format!(
+                "{name} changes only by merging a review with {needed} approval(s) (REVIEW.md §2.1)"
+            )));
+        }
+        Ok(())
     }
 }

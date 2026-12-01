@@ -74,8 +74,8 @@ pub use report::{
     ReportRequest, RepositoryFacts,
 };
 pub use review::{
-    MergeReviewRequest, OpenReviewRequest, REVIEWS_REF, Review, ReviewAction, ReviewEvent,
-    ReviewMerged, ReviewNoteRequest, ReviewState, ReviewsRequest,
+    MergeReviewRequest, OpenReviewRequest, REVIEWS_REF, RequireReviewRequest, Review, ReviewAction,
+    ReviewEvent, ReviewMerged, ReviewNoteRequest, ReviewRule, ReviewState, ReviewsRequest,
 };
 pub use saved::{
     SavedSearch, forget_search, save_search, saved_search, saved_searches, searches_file,

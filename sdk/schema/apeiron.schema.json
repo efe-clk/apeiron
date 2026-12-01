@@ -2930,6 +2930,32 @@
       ],
       "type": "object"
     },
+    "RequireReviewRequest": {
+      "description": "Sets how many approvals a review into `refs` needs.",
+      "properties": {
+        "approvals": {
+          "description": "0 removes the rule.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "author": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "refs",
+        "approvals"
+      ],
+      "type": "object"
+    },
     "Resolve": {
       "properties": {
         "copy": {
@@ -3124,6 +3150,13 @@
           "description": "Whether `merge_review` would merge it now.",
           "type": "boolean"
         },
+        "required": {
+          "default": 1,
+          "description": "Approvals it needs: those a rule asks of `into`, at least one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "snapshot": {
           "anyOf": [
             {
@@ -3188,6 +3221,15 @@
         "into": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "line": {
+          "description": "The line of that file a comment is about, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
@@ -3269,6 +3311,16 @@
           "description": "The id of the review or its first characters.",
           "type": "string"
         },
+        "line": {
+          "default": null,
+          "description": "With `path`, the line of the file, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "path": {
           "default": null,
           "type": [
@@ -3287,6 +3339,37 @@
       "required": [
         "id",
         "action"
+      ],
+      "type": "object"
+    },
+    "ReviewRule": {
+      "description": "A rule that a ref changes only by merging a review with enough\napprovals (REVIEW.md §2.1).",
+      "properties": {
+        "approvals": {
+          "description": "The approvals a review into these refs needs; 0 removes the rule.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "author": {
+          "type": "string"
+        },
+        "refs": {
+          "description": "A ref name, or the start of names followed by `*`.",
+          "type": "string"
+        },
+        "time": {
+          "description": "Unix time in seconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "refs",
+        "approvals",
+        "author",
+        "time"
       ],
       "type": "object"
     },
@@ -4913,6 +4996,18 @@
         "$ref": "#/$defs/ComplianceReport"
       }
     },
+    "require_review": {
+      "long": false,
+      "request": {
+        "$ref": "#/$defs/RequireReviewRequest"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/ReviewRule"
+        },
+        "type": "array"
+      }
+    },
     "resolve": {
       "long": false,
       "request": {
@@ -4968,6 +5063,18 @@
       },
       "result": {
         "$ref": "#/$defs/Review"
+      }
+    },
+    "review_rules": {
+      "long": false,
+      "request": {
+        "$ref": "#/$defs/NoRequest"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/$defs/ReviewRule"
+        },
+        "type": "array"
       }
     },
     "reviews": {

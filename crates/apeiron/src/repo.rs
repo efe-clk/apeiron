@@ -298,6 +298,7 @@ impl Repository {
 
     /// Stores a folder as a new snapshot and moves the ref to it.
     pub fn backup(&self, request: BackupRequest) -> Result<Job<BackupReport>> {
+        self.check_unreviewed(&request.ref_name)?;
         let repo = self.clone();
         Job::spawn("backup", move |ctl| {
             let detail = Some(request.ref_name.clone());
@@ -319,6 +320,7 @@ impl Repository {
     /// Stores a tar, zip or 7z archive as a new snapshot of a ref (CLI.md §4.2).
     /// If it is damaged, the ref does not move.
     pub fn import_archive(&self, request: ImportRequest) -> Result<Job<ImportReport>> {
+        self.check_unreviewed(&request.ref_name)?;
         let repo = self.clone();
         Job::spawn("import", move |ctl| {
             let detail = Some(request.ref_name.clone());
@@ -986,6 +988,7 @@ impl Repository {
     pub fn delete_ref(&self, request: &DeleteRefRequest) -> Result<()> {
         let detail = Some(request.name.clone());
         let result = (|| {
+            self.check_unreviewed(&request.name)?;
             let _writer = self.lock_writer();
             Ok(self
                 .view()?
@@ -999,6 +1002,7 @@ impl Repository {
     pub fn create_ref(&self, request: &CreateRefRequest) -> Result<ObjectId> {
         let detail = Some(request.name.clone());
         let result = (|| {
+            self.check_unreviewed(&request.name)?;
             let _writer = self.lock_writer();
             let view = self.view()?;
             let snapshot = spec::resolve(&view, &request.snapshot)?;
@@ -1017,6 +1021,14 @@ impl Repository {
     /// Merges a snapshot into a ref (BRANCH.md §2): nothing to do, a
     /// fast-forward, or a new snapshot with both as parents.
     pub fn merge(&self, request: &MergeRequest) -> Result<MergeReport> {
+        if !request.dry_run {
+            self.check_unreviewed(&request.into)?;
+        }
+        self.merge_with("merge", request, services::merge)
+    }
+
+    /// [`Repository::merge`] for a review that has its approvals.
+    pub(crate) fn merge_reviewed(&self, request: &MergeRequest) -> Result<MergeReport> {
         self.merge_with("merge", request, services::merge)
     }
 
@@ -1024,6 +1036,9 @@ impl Repository {
     /// onto the ref `request.into`, as one new snapshot there
     /// ([BRANCH.md](BRANCH.md) §4).
     pub fn cherry_pick(&self, request: &MergeRequest) -> Result<MergeReport> {
+        if !request.dry_run {
+            self.check_unreviewed(&request.into)?;
+        }
         self.merge_with("cherry-pick", request, services::cherry_pick)
     }
 
@@ -1031,6 +1046,9 @@ impl Repository {
     /// lacks on top of it, one by one, and moves the ref to the last copy
     /// ([BRANCH.md](BRANCH.md) §5); `request.message` is not used.
     pub fn rebase(&self, request: &MergeRequest) -> Result<MergeReport> {
+        if !request.dry_run {
+            self.check_unreviewed(&request.into)?;
+        }
         self.merge_with("rebase", request, services::rebase)
     }
 

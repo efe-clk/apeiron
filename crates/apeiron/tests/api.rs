@@ -691,6 +691,7 @@ fn a_review_is_approved_and_merged() {
         action,
         text: text.map(str::to_owned),
         path: None,
+        line: None,
         author: Some(author.to_owned()),
     };
     let own = s
@@ -750,6 +751,144 @@ fn a_review_is_approved_and_merged() {
     assert_eq!(again.unwrap_err().kind, ErrorKind::Conflict);
     s.repo
         .note_review(&note(ReviewAction::Comment, "mehmet", Some("thanks")))
+        .unwrap();
+}
+
+/// A rule lets `main` change only by merging a review with two approvals,
+/// and a comment names a line of a file (REVIEW.md §2.1).
+#[test]
+fn a_rule_asks_for_approvals_before_a_ref_changes() {
+    use apeiron::{
+        MergeReviewRequest, OpenReviewRequest, RequireReviewRequest, ReviewAction,
+        ReviewNoteRequest,
+    };
+    let s = setup();
+    backup(&s, "first");
+    s.repo
+        .create_ref(&apeiron::CreateRefRequest {
+            name: "draft".to_owned(),
+            snapshot: "main".to_owned(),
+        })
+        .unwrap();
+    let require = |refs: &str, approvals| RequireReviewRequest {
+        refs: refs.to_owned(),
+        approvals,
+        author: Some("admin".to_owned()),
+    };
+    let rules = s.repo.require_review(&require("ma*", 2)).unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(
+        s.repo
+            .require_review(&require("apeiron/*", 1))
+            .unwrap_err()
+            .kind,
+        ErrorKind::InvalidInput
+    );
+
+    // Backups, merges and ref changes of main are refused.
+    fs::write(s.root.join("src/a.txt"), b"changed").unwrap();
+    let refused = s
+        .repo
+        .backup(BackupRequest::new(s.root.join("src"), "main"));
+    assert_eq!(refused.err().unwrap().kind, ErrorKind::Conflict);
+    s.repo
+        .backup(BackupRequest::new(s.root.join("src"), "draft"))
+        .unwrap()
+        .wait()
+        .unwrap();
+    let direct = apeiron::MergeRequest {
+        from: "draft".to_owned(),
+        into: "main".to_owned(),
+        message: None,
+        author: None,
+        dry_run: false,
+    };
+    assert_eq!(s.repo.merge(&direct).unwrap_err().kind, ErrorKind::Conflict);
+    // A dry run only looks.
+    s.repo
+        .merge(&apeiron::MergeRequest {
+            dry_run: true,
+            ..direct.clone()
+        })
+        .unwrap();
+    let main = s.repo.resolve("main").unwrap();
+    let delete = s.repo.delete_ref(&apeiron::DeleteRefRequest {
+        name: "main".to_owned(),
+        expected: main,
+    });
+    assert_eq!(delete.unwrap_err().kind, ErrorKind::Conflict);
+
+    let opened = s
+        .repo
+        .open_review(&OpenReviewRequest {
+            from: "draft".to_owned(),
+            into: "main".to_owned(),
+            title: "Change a".to_owned(),
+            text: None,
+            author: Some("ayse".to_owned()),
+        })
+        .unwrap();
+    assert_eq!(opened.required, 2);
+    let note = |action, author: &str, path: Option<&str>, line| ReviewNoteRequest {
+        id: opened.id.clone(),
+        action,
+        text: Some("ok".to_owned()),
+        path: path.map(str::to_owned),
+        line,
+        author: Some(author.to_owned()),
+    };
+    let lined = s
+        .repo
+        .note_review(&note(
+            ReviewAction::Comment,
+            "mehmet",
+            Some("a.txt"),
+            Some(3),
+        ))
+        .unwrap();
+    assert_eq!(lined.events[1].line, Some(3));
+    for (path, line) in [(None, Some(3)), (Some("a.txt"), Some(0))] {
+        let bad = s
+            .repo
+            .note_review(&note(ReviewAction::Comment, "mehmet", path, line));
+        assert_eq!(bad.unwrap_err().kind, ErrorKind::InvalidInput);
+    }
+    let one = s
+        .repo
+        .note_review(&note(ReviewAction::Approve, "mehmet", None, None))
+        .unwrap();
+    assert!(!one.ready, "one approval of two");
+    let merge = MergeReviewRequest {
+        id: opened.id.clone(),
+        message: None,
+        author: Some("ayse".to_owned()),
+    };
+    assert_eq!(
+        s.repo.merge_review(&merge).unwrap_err().kind,
+        ErrorKind::Conflict
+    );
+    let two = s
+        .repo
+        .note_review(&note(ReviewAction::Approve, "zeynep", None, None))
+        .unwrap();
+    assert!(two.ready);
+    s.repo.merge_review(&merge).unwrap();
+    assert_eq!(
+        s.repo.resolve("main").unwrap(),
+        s.repo.resolve("draft").unwrap()
+    );
+
+    // With the rule removed, main changes as before.
+    assert!(
+        s.repo
+            .require_review(&require("ma*", 0))
+            .unwrap()
+            .is_empty()
+    );
+    s.repo
+        .backup(BackupRequest::new(s.root.join("src"), "main"))
+        .unwrap()
+        .wait()
         .unwrap();
 }
 

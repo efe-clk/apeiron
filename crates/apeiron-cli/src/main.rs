@@ -840,6 +840,9 @@ enum ReviewCommand {
         /// The file the comment is about
         #[arg(long)]
         path: Option<String>,
+        /// The line of that file, from 1
+        #[arg(long, requires = "path")]
+        line: Option<u32>,
         #[arg(long)]
         author: Option<String>,
     },
@@ -875,6 +878,18 @@ enum ReviewCommand {
         #[arg(long)]
         author: Option<String>,
     },
+    /// Let refs change only by merging a review with enough approvals
+    Require {
+        /// A ref, or the start of names followed by *, such as release/*
+        refs: String,
+        /// Approvals a review needs; 0 removes the rule
+        #[arg(long, default_value_t = 1)]
+        approvals: u32,
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// List the refs that change only by merging a review
+    Rules,
 }
 
 #[derive(Subcommand)]
@@ -5584,8 +5599,8 @@ impl Output {
 /// `apeiron review` (REVIEW.md §3).
 fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result<(), Failure> {
     use apeiron::{
-        MergeReviewRequest, OpenReviewRequest, Review, ReviewAction, ReviewNoteRequest,
-        ReviewState, ReviewsRequest,
+        MergeReviewRequest, OpenReviewRequest, RequireReviewRequest, Review, ReviewAction,
+        ReviewNoteRequest, ReviewRule, ReviewState, ReviewsRequest,
     };
     let when = |seconds: u64| {
         format::time(&apeiron::Time {
@@ -5599,12 +5614,13 @@ fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result
         ReviewState::Merged => "merged",
         ReviewState::Closed => "closed",
     };
-    let note = |id, action, text, path, author| -> Result<(), Failure> {
+    let note = |id, action, text, path, line, author| -> Result<(), Failure> {
         let review = repo.note_review(&ReviewNoteRequest {
             id,
             action,
             text,
             path,
+            line,
             author,
         })?;
         out.result(&review, |r| {
@@ -5678,7 +5694,7 @@ fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result
                 let r = s.review;
                 say!("{}  {}", r.id, r.title);
                 say!(
-                    "{} -> {}, {}, approved by: {}",
+                    "{} -> {}, {}, approved by: {} ({} needed)",
                     r.from,
                     r.into,
                     state(r),
@@ -5686,7 +5702,8 @@ fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result
                         "no one".to_owned()
                     } else {
                         r.approvals.join(", ")
-                    }
+                    },
+                    r.required
                 );
                 if !r.changes_requested.is_empty() {
                     say!("changes asked by: {}", r.changes_requested.join(", "));
@@ -5701,11 +5718,11 @@ fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result
                         ReviewAction::Merge => "merged",
                         ReviewAction::Close => "closed",
                     };
-                    let on = e
-                        .path
-                        .as_deref()
-                        .map(|p| format!(" on {p}"))
-                        .unwrap_or_default();
+                    let on = match (e.path.as_deref(), e.line) {
+                        (Some(p), Some(n)) => format!(" on {p}:{n}"),
+                        (Some(p), None) => format!(" on {p}"),
+                        _ => String::new(),
+                    };
                     say!("{}  {} {action}{on}", when(e.time), e.author);
                     for line in e.text.as_deref().unwrap_or("").lines() {
                         say!("    {line}");
@@ -5724,16 +5741,59 @@ fn run_review(repo: &Repository, out: &Output, command: ReviewCommand) -> Result
             id,
             text,
             path,
+            line,
             author,
-        } => note(id, ReviewAction::Comment, Some(text), path, author)?,
+        } => note(id, ReviewAction::Comment, Some(text), path, line, author)?,
         ReviewCommand::Approve { id, text, author } => {
-            note(id, ReviewAction::Approve, text, None, author)?;
+            note(id, ReviewAction::Approve, text, None, None, author)?;
         }
         ReviewCommand::RequestChanges { id, text, author } => {
-            note(id, ReviewAction::RequestChanges, Some(text), None, author)?;
+            note(
+                id,
+                ReviewAction::RequestChanges,
+                Some(text),
+                None,
+                None,
+                author,
+            )?;
         }
         ReviewCommand::Close { id, text, author } => {
-            note(id, ReviewAction::Close, text, None, author)?;
+            note(id, ReviewAction::Close, text, None, None, author)?;
+        }
+        ReviewCommand::Require {
+            refs,
+            approvals,
+            author,
+        } => {
+            let rules = repo.require_review(&RequireReviewRequest {
+                refs: refs.clone(),
+                approvals,
+                author,
+            })?;
+            out.result(&rules, |_| {
+                if approvals == 0 {
+                    say!("{refs} no longer needs a review");
+                } else {
+                    say!("{refs} changes only by merging a review with {approvals} approval(s)");
+                }
+            });
+        }
+        ReviewCommand::Rules => {
+            let rules: Vec<ReviewRule> = repo.review_rules()?;
+            out.result(&rules, |rules| {
+                for r in rules {
+                    say!(
+                        "{:<24}  {} approval(s)  set by {} {}",
+                        r.refs,
+                        r.approvals,
+                        r.author,
+                        when(r.time)
+                    );
+                }
+                if rules.is_empty() {
+                    say!("No ref needs a review");
+                }
+            });
         }
         ReviewCommand::Merge {
             id,

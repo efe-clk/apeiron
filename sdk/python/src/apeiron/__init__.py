@@ -647,14 +647,26 @@ class Repository:
         text: Optional[str] = None,
         path: Optional[str] = None,
         author: Optional[str] = None,
+        line: Optional[int] = None,
     ) -> dict:
-        """`comment`, `approve`, `request_changes` or `close`."""
-        return self.call("note_review", id=id, action=action, text=text, path=path, author=author)
+        """`comment`, `approve`, `request_changes` or `close`; a comment may
+        name a file with `path`, and a line of it with `line`."""
+        return self.call(
+            "note_review", id=id, action=action, text=text, path=path, line=line, author=author
+        )
 
     def merge_review(
         self, id: str, message: Optional[str] = None, author: Optional[str] = None
     ) -> dict:
         return self.call("merge_review", id=id, message=message, author=author)
+
+    def review_rules(self) -> list:
+        return self.call("review_rules")
+
+    def require_review(self, refs: str, approvals: int = 1, author: Optional[str] = None) -> list:
+        """Lets `refs` change only by merging a review with `approvals`
+        approvals; 0 removes the rule."""
+        return self.call("require_review", refs=refs, approvals=approvals, author=author)
 
     def create_ref(self, name: str, snapshot: str = "main") -> str:
         return self.call("create_ref", name=name, snapshot=snapshot)

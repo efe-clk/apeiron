@@ -213,7 +213,15 @@ impl Screen for ReviewView {
                 state(cx, r)
             )),
             Item::Text(
-                format!("{}: {}", cx.t("review_approved_by"), who("approvals")),
+                format!(
+                    "{}: {} ({})",
+                    cx.t("review_approved_by"),
+                    who("approvals"),
+                    cx.tw(
+                        "review_needed",
+                        &[("n", r["required"].as_u64().unwrap_or(1).to_string())]
+                    )
+                ),
                 Tone::Plain,
             ),
         ];
@@ -237,6 +245,9 @@ impl Screen for ReviewView {
             let path = text(e, "path");
             if !path.is_empty() {
                 head = format!("{head} · {path}");
+                if let Some(line) = e["line"].as_u64() {
+                    head = format!("{head}:{line}");
+                }
             }
             head = format!(
                 "{head} · {}",

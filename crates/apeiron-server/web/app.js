@@ -1285,18 +1285,20 @@ async function reviewView(id) {
   const action = { open: "review_did_open", comment: "review_did_comment", approve: "review_did_approve",
     request_changes: "review_did_request_changes", merge: "review_did_merge", close: "review_did_close" };
   const steps = r.events.map((e) => h("div", { class: "change" },
-    h("h3", {}, h("span", { class: "badge" }, t(action[e.action])), e.author, e.path ? ` · ${e.path}` : null,
+    h("h3", {}, h("span", { class: "badge" }, t(action[e.action])), e.author, e.path ? ` · ${e.path}${e.line ? `:${e.line}` : ""}` : null,
       h("span", { class: "muted" }, ` · ${when({ seconds: e.time })}`)),
     e.text ? h("p", { style: "white-space: pre-wrap" }, e.text) : null,
   ));
   const text = h("textarea", { rows: 4 });
   const path = h("select", {}, h("option", { value: "" }, t("review_whole")),
     ...changes.map((c) => h("option", { value: c.path }, c.path)));
+  const line = h("input", { type: "number", min: 1, inputmode: "numeric" });
   const status = h("div");
   const step = (actionName) => async () => {
     status.replaceChildren();
     try {
-      await call("note_review", { id: r.id, action: actionName, text: text.value || null, path: actionName === "comment" ? path.value || null : null });
+      await call("note_review", { id: r.id, action: actionName, text: text.value || null, path: actionName === "comment" ? path.value || null : null,
+        line: actionName === "comment" && path.value && line.value ? Number(line.value) : null });
       reviewView(r.id);
     } catch (err) {
       status.replaceChildren(errorMessage(err));
@@ -1317,12 +1319,13 @@ async function reviewView(id) {
   show(
     h("h1", {}, r.title),
     h("p", { class: "muted" }, `${r.from} → ${r.into} · ${r.author} · `, h("span", { class: "badge" }, reviewState(r))),
-    h("p", {}, `${t("review_approved_by")}: ${who(r.approvals)}`,
+    h("p", {}, `${t("review_approved_by")}: ${who(r.approvals)} (${t("review_needed", { n: r.required ?? 1 })})`,
       r.changes_requested.length ? h("div", {}, `${t("review_changes_by")}: ${who(r.changes_requested)}`) : null),
     h("div", { class: "card" }, steps),
     h("div", { class: "card" },
       ...field(t("review_text"), text),
       changes.length ? field(t("review_about"), path) : null,
+      changes.length ? field(t("review_line"), line, t("review_line_hint")) : null,
       status,
       h("div", { class: "actions" },
         h("button", { type: "button", onclick: step("comment") }, t("review_comment")),

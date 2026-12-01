@@ -25,6 +25,8 @@
     {"call": "add_retention", "request": {"refs": "archive/*", "days": 1}},
     {"call": "holds"},
     {"call": "add_hold", "request": {"refs": "held/*", "reason": "A case"}},
+    {"call": "review_rules"},
+    {"call": "require_review", "request": {"refs": "guarded/*", "approvals": 1, "author": "sdk"}},
     {"call": "remotes"},
     {"call": "add_remote", "request": {"name": "disk", "url": "$TMP/copy"}},
     {"start": "push", "request": {"remote": "disk"}},
