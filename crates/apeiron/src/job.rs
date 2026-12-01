@@ -57,6 +57,11 @@ impl<T> Job<T> {
         self.ctl.progress()
     }
 
+    /// Each phase the operation entered so far, in order, with when.
+    pub fn phases(&self) -> Vec<(apeiron_services::Phase, std::time::SystemTime)> {
+        self.ctl.phases()
+    }
+
     /// Asks the job to stop. It then finishes with [`ErrorKind::Cancelled`],
     /// unless it was already about to succeed.
     pub fn cancel(&self) {

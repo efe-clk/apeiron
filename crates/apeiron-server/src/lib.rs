@@ -550,11 +550,17 @@ async fn call(
     State(app): State<Arc<App>>,
     UrlPath(operation): UrlPath<String>,
     who_: Option<Extension<Who>>,
+    headers: axum::http::HeaderMap,
     bytes: Bytes,
 ) -> Answer {
     let request = body(&bytes)?;
     let who = who(&app, who_)?;
     let begun = std::time::SystemTime::now();
+    // A caller that traces itself puts the operation in its trace.
+    let traceparent = headers
+        .get("traceparent")
+        .and_then(|v| v.to_str().ok())
+        .and_then(apeiron_daemon::otel::Context::from_traceparent);
     let result = checked(
         &app,
         who.clone(),
@@ -575,6 +581,8 @@ async fn call(
             end: std::time::SystemTime::now(),
             error: result.as_ref().err().map(|e| e.message.clone()),
             attributes,
+            parent: traceparent,
+            id: None,
         });
     }
     let result = result?;

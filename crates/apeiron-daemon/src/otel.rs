@@ -2,7 +2,8 @@
 //! background service and each operation of a web server, sent as OTLP over
 //! HTTP with JSON to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names. Off
 //! when it is not set. Spans are sent in batches from a thread of their own,
-//! so a slow collector never holds up a job or a request.
+//! so a slow collector never holds up a job or a request. A job's phases are
+//! spans under it, and a caller's W3C trace context puts them in its trace.
 
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,6 +20,66 @@ pub struct Span {
     /// `None` when it succeeded, else why it failed.
     pub error: Option<String>,
     pub attributes: Vec<(String, Value)>,
+    /// The trace it belongs to and the span it is under; a trace of its own
+    /// when `None`.
+    pub parent: Option<Context>,
+    /// Its own id, when spans hang under it; random when `None`.
+    pub id: Option<String>,
+}
+
+/// Where a span belongs: a trace, and the span it is under, if any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Context {
+    /// 32 hex characters.
+    pub trace_id: String,
+    /// 16 hex characters.
+    pub span_id: Option<String>,
+}
+
+impl Context {
+    /// A new trace with no span above.
+    pub fn new_trace() -> Context {
+        Context {
+            trace_id: random_hex(16),
+            span_id: None,
+        }
+    }
+
+    /// Reads a W3C `traceparent`, such as
+    /// `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`.
+    pub fn from_traceparent(text: &str) -> Option<Context> {
+        let mut parts = text.trim().split('-');
+        let (version, trace, span, flags) =
+            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        let hex = |s: &str, n: usize| {
+            s.len() == n && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        };
+        let ok = hex(version, 2)
+            && version != "ff"
+            && hex(trace, 32)
+            && trace.bytes().any(|b| b != b'0')
+            && hex(span, 16)
+            && span.bytes().any(|b| b != b'0')
+            && hex(flags, 2)
+            && (version != "00" || parts.next().is_none());
+        ok.then(|| Context {
+            trace_id: trace.to_owned(),
+            span_id: Some(span.to_owned()),
+        })
+    }
+
+    /// The context of the variable `TRACEPARENT`, as a program started by a
+    /// traced one receives it.
+    pub fn from_env() -> Option<Context> {
+        std::env::var("TRACEPARENT")
+            .ok()
+            .and_then(|t| Context::from_traceparent(&t))
+    }
+}
+
+/// A new span id: 16 hex characters.
+pub fn new_span_id() -> String {
+    random_hex(8)
 }
 
 enum Message {
@@ -106,16 +167,20 @@ pub fn body(spans: &[Span], service: &str) -> Value {
                 None => json!({ "code": 1 }),
                 Some(message) => json!({ "code": 2, "message": message }),
             };
-            json!({
-                "traceId": random_hex(16),
-                "spanId": random_hex(8),
+            let mut span = json!({
+                "traceId": s.parent.as_ref().map_or_else(|| random_hex(16), |p| p.trace_id.clone()),
+                "spanId": s.id.clone().unwrap_or_else(new_span_id),
                 "name": s.name,
                 "kind": 1,
                 "startTimeUnixNano": nanos(s.start),
                 "endTimeUnixNano": nanos(s.end),
                 "attributes": s.attributes.iter().map(|(k, v)| attribute(k, v)).collect::<Vec<_>>(),
                 "status": status,
-            })
+            });
+            if let Some(parent) = s.parent.as_ref().and_then(|p| p.span_id.as_ref()) {
+                span["parentSpanId"] = json!(parent);
+            }
+            span
         })
         .collect();
     json!({
@@ -204,6 +269,8 @@ mod tests {
                 ("apeiron.job".to_owned(), json!("documents")),
                 ("apeiron.files".to_owned(), json!(12)),
             ],
+            parent: None,
+            id: None,
         }];
         let b = body(&spans, "apeiron");
         let span = &b["resourceSpans"][0]["scopeSpans"][0]["spans"][0];
@@ -218,5 +285,52 @@ mod tests {
             b["resourceSpans"][0]["resource"]["attributes"][0]["value"]["stringValue"],
             "apeiron"
         );
+    }
+
+    #[test]
+    fn a_caller_context_puts_spans_in_its_trace() {
+        let parent =
+            Context::from_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+                .unwrap();
+        assert_eq!(parent.trace_id, "4bf92f3577b34da6a3ce929d0e0e4736");
+        for bad in [
+            "",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7",
+            "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+            "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-x",
+        ] {
+            assert_eq!(Context::from_traceparent(bad), None, "{bad}");
+        }
+        let start = UNIX_EPOCH;
+        let span = |parent, id| Span {
+            name: "x".to_owned(),
+            start,
+            end: start,
+            error: None,
+            attributes: Vec::new(),
+            parent,
+            id,
+        };
+        let b = body(
+            &[
+                span(Some(parent.clone()), Some("1111111111111111".to_owned())),
+                span(
+                    Some(Context {
+                        trace_id: parent.trace_id.clone(),
+                        span_id: Some("1111111111111111".to_owned()),
+                    }),
+                    None,
+                ),
+            ],
+            "apeiron",
+        );
+        let spans = &b["resourceSpans"][0]["scopeSpans"][0]["spans"];
+        assert_eq!(spans[0]["traceId"], parent.trace_id);
+        assert_eq!(spans[0]["parentSpanId"], "00f067aa0ba902b7");
+        assert_eq!(spans[1]["parentSpanId"], "1111111111111111");
+        assert_eq!(spans[1]["traceId"], parent.trace_id);
     }
 }

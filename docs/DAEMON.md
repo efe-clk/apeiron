@@ -192,14 +192,14 @@ With `OTEL_EXPORTER_OTLP_ENDPOINT` set, such as `http://localhost:4318`, the bac
 | `OTEL_EXPORTER_OTLP_HEADERS` | `key=value` pairs separated by commas, such as a service's API key |
 | `OTEL_SERVICE_NAME` | `service.name` of the spans; `apeiron` by default |
 
-A job's span is named `<do> <job>`, such as `backup documents`, with the attributes `apeiron.job`, `apeiron.action`, `apeiron.result` and `apeiron.repository`; a failed run has the status error and its message. An operation's span is named after the operation, such as `refs`, with `apeiron.operation` and, for a signed-in user, `enduser.id`. Spans are sent in batches from a thread of their own, after two quiet seconds or 100 spans, so a slow collector never holds up a job or a request; one that cannot be reached is noted on standard error. Each span is a trace of its own; spans inside a job, such as reading files and writing packs, are not sent yet.
+A job's span is named `<do> <job>`, such as `backup documents`, with the attributes `apeiron.job`, `apeiron.action`, `apeiron.result` and `apeiron.repository`; a failed run has the status error and its message. An operation's span is named after the operation, such as `refs`, with `apeiron.operation` and, for a signed-in user, `enduser.id`. Spans are sent in batches from a thread of their own, after two quiet seconds or 100 spans, so a slow collector never holds up a job or a request; one that cannot be reached is noted on standard error. The phases of a job are spans under its span, named `scanning`, `storing`, `restoring`, `exporting`, `copying`, `verifying` or `finishing`, from when the job entered each to when it entered the next, so a trace shows where the time went. A job or an operation is a trace of its own unless its caller is traced: a web server reads the caller's W3C `traceparent` header, and `apeiron daemon once` and `daemon run` read the variable `TRACEPARENT`, as a program run by a traced CI step or script receives it; the span is then under the caller's span, in its trace. Tried with Jaeger 2.11.
 
 ## 10. Not part of this work item
 
 | Item | Where |
 | --- | --- |
 | Jobs of a web server for several tenants inside the server | Each tenant's jobs run in an `apeiron daemon run --tenant` of their own (section 3.1) |
-| Spans inside a job, and trace context passed in from a caller | Later |
+| A span for each file or pack | Not planned: a backup of many files would send more spans than a collector keeps; the phases show where the time went |
 | OTLP over gRPC or protobuf | Not planned; collectors take JSON over HTTP |
 
 ## 11. Crates and libraries

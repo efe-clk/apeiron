@@ -196,6 +196,7 @@ impl Daemon {
         start: Timestamp,
         stop: &AtomicBool,
     ) -> Result<RunRecord> {
+        PHASES.with(|p| p.borrow_mut().clear());
         let (result, message) = run_job(job, stop);
         let end = Timestamp::now();
         let succeeded = matches!(result, RunResult::Ok | RunResult::Warnings);
@@ -222,11 +223,46 @@ impl Daemon {
             notify::show(&format!("Apeiron: {} failed", job.name), &run.message);
         }
         self.tell_webhooks(job, previous.as_ref(), &run);
+        // The job is in the trace of whoever started this program, if any,
+        // and its phases are spans under it (DAEMON.md §9).
+        let context =
+            crate::otel::Context::from_env().unwrap_or_else(crate::otel::Context::new_trace);
+        let id = crate::otel::new_span_id();
+        let under = crate::otel::Context {
+            trace_id: context.trace_id.clone(),
+            span_id: Some(id.clone()),
+        };
+        let mut phases = PHASES
+            .with(|p| std::mem::take(&mut *p.borrow_mut()))
+            .into_iter()
+            .peekable();
+        while let Some((phase, from)) = phases.next() {
+            let to = phases.peek().map_or_else(|| end.into(), |(_, t)| *t);
+            if matches!(phase, apeiron::Phase::Done | apeiron::Phase::Starting) {
+                continue;
+            }
+            crate::otel::record(crate::otel::Span {
+                name: format!("{phase:?}").to_lowercase(),
+                start: from,
+                end: to,
+                error: None,
+                attributes: vec![("apeiron.job".to_owned(), job.name.clone().into())],
+                parent: Some(under.clone()),
+                id: None,
+            });
+        }
         crate::otel::record(crate::otel::Span {
             name: format!("{} {}", job.action.name(), job.name),
             start: start.into(),
             end: end.into(),
             error: (!succeeded).then(|| run.message.clone()),
+            parent: Some(context)
+                .filter(|c| c.span_id.is_some())
+                .or(Some(crate::otel::Context {
+                    trace_id: under.trace_id.clone(),
+                    span_id: None,
+                })),
+            id: Some(id),
             attributes: vec![
                 ("apeiron.job".to_owned(), job.name.clone().into()),
                 ("apeiron.action".to_owned(), job.action.name().into()),
@@ -408,11 +444,20 @@ pub fn open_external(path: &std::path::Path) -> (Option<Repository>, String) {
     (None, tried)
 }
 
+thread_local! {
+    /// The phases of the operations of the job running on this thread, for
+    /// its trace.
+    static PHASES: std::cell::RefCell<Vec<(apeiron::Phase, std::time::SystemTime)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Waits for a job, cancelling it once `stop` is set.
 fn wait<T>(mut job: apeiron::Job<T>, stop: &AtomicBool) -> apeiron::Result<T> {
     let mut cancelled = false;
     loop {
         if let Some(result) = job.wait_timeout(Duration::from_millis(200)) {
+            let phases = job.phases();
+            PHASES.with(|p| p.borrow_mut().extend(phases));
             return result;
         }
         if !cancelled && stop.load(Ordering::Relaxed) {

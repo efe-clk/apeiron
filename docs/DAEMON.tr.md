@@ -192,14 +192,14 @@ jobs = ["documents"]
 | `OTEL_EXPORTER_OTLP_HEADERS` | Virgülle ayrılmış `key=value` çiftleri, örneğin bir hizmetin API anahtarı |
 | `OTEL_SERVICE_NAME` | Span'lerin `service.name`'i; varsayılan `apeiron` |
 
-Bir işin span'i `<do> <iş>` adını taşır, örneğin `backup documents`; öznitelikleri `apeiron.job`, `apeiron.action`, `apeiron.result` ve `apeiron.repository`'dir; başarısız bir çalışmanın durumu hata ve iletisidir. Bir işlemin span'i işlemin adını taşır, örneğin `refs`; öznitelikleri `apeiron.operation` ve oturum açmış bir kullanıcı için `enduser.id`'dir. Span'ler kendi iş parçacığından, iki sessiz saniyeden ya da 100 span'den sonra toplu gönderilir; böylece yavaş bir toplayıcı bir işi ya da isteği asla bekletmez; ulaşılamayan bir toplayıcı standart hataya yazılır. Her span kendi izidir; bir işin içindeki span'ler, örneğin dosya okuma ve pack yazma, henüz gönderilmez.
+Bir işin span'i `<do> <iş>` adını taşır, örneğin `backup documents`; öznitelikleri `apeiron.job`, `apeiron.action`, `apeiron.result` ve `apeiron.repository`'dir; başarısız bir çalışmanın durumu hata ve iletisidir. Bir işlemin span'i işlemin adını taşır, örneğin `refs`; öznitelikleri `apeiron.operation` ve oturum açmış bir kullanıcı için `enduser.id`'dir. Span'ler kendi iş parçacığından, iki sessiz saniyeden ya da 100 span'den sonra toplu gönderilir; böylece yavaş bir toplayıcı bir işi ya da isteği asla bekletmez; ulaşılamayan bir toplayıcı standart hataya yazılır. Bir işin aşamaları, işin span'inin altında `scanning`, `storing`, `restoring`, `exporting`, `copying`, `verifying` ya da `finishing` adlı span'lerdir; her biri işin o aşamaya girdiği andan bir sonrakine girdiği ana kadar sürer, böylece bir iz zamanın nereye gittiğini gösterir. Bir iş ya da işlem, çağıranı izlenmiyorsa kendi izidir: web sunucusu çağıranın W3C `traceparent` başlığını, `apeiron daemon once` ve `daemon run` de izlenen bir CI adımının ya da betiğin çalıştırdığı bir programın aldığı gibi `TRACEPARENT` değişkenini okur; span o zaman çağıranın span'inin altında, onun izinde olur. Jaeger 2.11 ile denendi.
 
 ## 10. Bu işin parçası olmayanlar
 
 | Konu | Nerede |
 | --- | --- |
 | Birden çok kiracılı bir web sunucusunun işlerini sunucunun içinde çalıştırmak | Her kiracının işleri kendi `apeiron daemon run --tenant`'ında çalışır (bölüm 3.1) |
-| Bir işin içindeki span'ler ve çağırandan gelen iz bağlamı | Daha sonra |
+| Her dosya ya da pack için bir span | Planlanmadı: çok dosyalı bir yedek, bir toplayıcının tuttuğundan fazla span gönderirdi; aşamalar zamanın nereye gittiğini gösterir |
 | gRPC ya da protobuf üzerinden OTLP | Planlanmadı; toplayıcılar HTTP üzerinden JSON alır |
 
 ## 11. Crate'ler ve kütüphaneler

@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +47,8 @@ pub struct Progress {
 pub struct Control {
     cancelled: Arc<AtomicBool>,
     progress: Arc<Mutex<Progress>>,
+    /// Each phase entered, with when, for traces (DAEMON.md §9).
+    phases: Arc<Mutex<Vec<(Phase, SystemTime)>>>,
 }
 
 impl Control {
@@ -75,7 +78,25 @@ impl Control {
     }
 
     pub fn update(&self, f: impl FnOnce(&mut Progress)) {
-        f(&mut self.lock());
+        let mut progress = self.lock();
+        let before = progress.phase;
+        f(&mut progress);
+        let after = progress.phase;
+        drop(progress);
+        if after != before {
+            self.phases
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((after, SystemTime::now()));
+        }
+    }
+
+    /// Each phase the operation entered, in order, with when.
+    pub fn phases(&self) -> Vec<(Phase, SystemTime)> {
+        self.phases
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn set_phase(&self, phase: Phase) {
