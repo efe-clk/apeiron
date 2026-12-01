@@ -1,4 +1,4 @@
-//! Bringing tar and zip archives in as snapshots (CLI.md §4.2).
+//! Bringing tar, zip, 7z and RAR archives in as snapshots (CLI.md §4.2).
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -334,4 +334,80 @@ fn a_split_archive_joins_back_and_never_overwrites() {
     fs::write(&back, joined).unwrap();
     assert_eq!(s.import(&back).unwrap().files, 2);
     assert!(split_archive(&back, 0, &Control::new()).is_err());
+}
+
+/// A RAR archive of `version` with a folder, files and a link.
+fn rar(version: rars::ArchiveVersion, solid: bool) -> Vec<u8> {
+    let mut b = rars::Builder::new(version).solid(solid);
+    b.add_directory(b"sub".to_vec(), None, Some(0o750)).unwrap();
+    b.add_bytes(b"a.txt".to_vec(), b"first".to_vec(), None, Some(0o640))
+        .unwrap();
+    let big: Vec<u8> = (0..1u32 << 20).map(|i| (i % 251) as u8).collect();
+    b.add_bytes(b"sub/b.bin".to_vec(), big, None, Some(0o644))
+        .unwrap();
+    b.add_unix_symlink(
+        b"link".to_vec(),
+        b"a.txt".to_vec(),
+        false,
+        None,
+        Some(0o777),
+    )
+    .unwrap();
+    b.to_bytes().unwrap()
+}
+
+#[test]
+fn rar_archives_of_every_family_are_read() {
+    for (version, solid) in [
+        (rars::ArchiveVersion::Rar50, false),
+        (rars::ArchiveVersion::Rar50, true),
+        (rars::ArchiveVersion::Rar29, true),
+    ] {
+        let mut s = setup();
+        let file = s.root.join("x.rar");
+        fs::write(&file, rar(version, solid)).unwrap();
+        let out = s.import(&file).unwrap();
+        assert!(out.warnings.is_empty(), "{version:?}: {:?}", out.warnings);
+        assert_eq!(out.files, 2, "{version:?}");
+        let back = s.restored("back");
+        assert_eq!(fs::read(back.join("a.txt")).unwrap(), b"first");
+        let big = fs::read(back.join("sub/b.bin")).unwrap();
+        assert_eq!(big.len(), 1 << 20);
+        assert!(big.iter().enumerate().all(|(i, &b)| b == (i % 251) as u8));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &str| fs::metadata(back.join(p)).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode("a.txt"), 0o640, "{version:?}");
+            assert_eq!(mode("sub"), 0o750, "{version:?}");
+            assert_eq!(
+                fs::read_link(back.join("link")).unwrap(),
+                Path::new("a.txt"),
+                "{version:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_encrypted_or_damaged_rar_moves_nothing() {
+    let mut s = setup();
+    let mut b = rars::Builder::new(rars::ArchiveVersion::Rar50).password(Some(b"pw".to_vec()));
+    b.add_bytes(b"secret.txt".to_vec(), b"hidden".to_vec(), None, None)
+        .unwrap();
+    let file = s.root.join("locked.rar");
+    fs::write(&file, b.to_bytes().unwrap()).unwrap();
+    let got = s.import(&file);
+    assert!(
+        matches!(&got, Err(Error::InvalidInput(m)) if m.contains("encrypted")),
+        "{got:?}"
+    );
+
+    let mut damaged = rar(rars::ArchiveVersion::Rar50, false);
+    let at = damaged.len() / 2;
+    damaged[at] ^= 0xff;
+    let file = s.root.join("damaged.rar");
+    fs::write(&file, damaged).unwrap();
+    assert!(s.import(&file).is_err());
+    assert_eq!(s.repo.read_ref("imported").unwrap(), None);
 }

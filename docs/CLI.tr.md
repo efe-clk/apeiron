@@ -63,7 +63,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox ve rclone'un ulaştığı diğer h
 | `apeiron diff <snapshot> <snapshot> [--text]` | İki snapshot arasında eklenen, silinen ve değişen dosyaları listeler; `--text` bir eklentinin işlediği dosyaların değişen satırlarını da gösterir ([TEXT.tr.md](TEXT.tr.md)) | Tamamlandı |
 | `apeiron restore <snapshot> <target> [--path <path>] [--overwrite]` | Bir snapshot'ı (ya da içindeki bir yolu) yeni ya da boş bir klasöre yazar; `--overwrite` ile herhangi bir klasöre yazar: snapshot'taki dosyalar aynı yoldakilerin yerini alır (her biri eskisinin yanına yazılıp üzerine taşınır), diğer dosyalar kalır, türü farklı bir yol (snapshot'ta dosya olan yerde bir klasör gibi) uyarıyla olduğu gibi bırakılır | Tamamlandı |
 | `apeiron export <snapshot> <file> [--format <format>] [--path <path>] [--split <size>]` | Bir snapshot'ı (ya da içindeki bir yolu) yeni bir `.tar`, `.zip` ya da `.7z` dosyasına yazar; `--format` verilmezse biçimi dosya uzantısı belirler `--split` onu ardından bu boyutta `<file>.001`, `<file>.002` … parçalarına böler; sınırı olan bir disk ya da hizmet içindir, kısa süre ikisinin yerini ister, parçaları sırayla birleştirmek dosyayı geri verir (Linux ve macOS'ta `cat file.0* > file`, Windows'ta `copy /b`) | Tamamlandı |
-| `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z] [--message <metin>]` | Bir `.tar`, `.tar.gz`, `.tgz`, `.zip` ya da `.7z` arşivini ya da bir içe aktarıcı eklentinin okuduğu başka bir biçimi bir ref'in (varsayılan `main`) yeni snapshot'ı olarak saklar, bölüm 4.2 | Tamamlandı |
+| `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z\|rar] [--message <metin>]` | Bir `.tar`, `.tar.gz`, `.tgz`, `.zip`, `.7z` ya da `.rar` arşivini ya da bir içe aktarıcı eklentinin okuduğu başka bir biçimi bir ref'in (varsayılan `main`) yeni snapshot'ı olarak saklar, bölüm 4.2 | Tamamlandı |
 | `apeiron plugin search [<text>] [--store <url>]`, `apeiron plugin install <name> [--store <url>]`, `apeiron plugin index <file.wasm>...` | Bir mağazanın eklentilerini listeler, birini SHA-256'sını mağazanın indeksine göre denetledikten sonra kurar ya da bir indeks yazdırır ([PLUGIN.tr.md](PLUGIN.tr.md) §6) | Tamamlandı |
 | `apeiron plugin add <file.wasm> --allow net:<host>`, `apeiron plugin settings <name> [<text>]` | Ağa ulaşan bir eklentiyi istediği ana makinelere izin vererek kurar ve bir kancanın aldığı ayarları gösterir ya da belirler ([PLUGIN.tr.md](PLUGIN.tr.md) §2.2, §3.1) | Tamamlandı |
 | `apeiron restore-test [<snapshot>] [--sample-mb <n>]` | Bir snapshot'tan rastgele bir örneği (varsayılan 100 MiB) geçici bir klasöre geri yükler, her dosyayı denetler ve klasörü siler; bir dosya bozuksa çıkış kodu 4'tür | Tamamlandı |
@@ -172,7 +172,7 @@ Okunurken değişen bir dosya okunduğu hâliyle saklanır ve uyarı olarak rapo
 | Aynı yol iki kez | Açarken olduğu gibi sonraki girdi geçerlidir |
 | Kesik ya da bozuk veri | Komut başarısız olur, ref taşınmaz; saklananı `gc` siler |
 
-Bir 7z arşivi LZMA, LZMA2 kullanmalı ya da sıkıştırmasız olmalı ve parolasız olmalıdır; diğerleri hatayla durur. RAR arşivleri içe aktarılamaz. Başka bir biçimi, deseni dosyanın adına uyan bir içe aktarıcı eklenti okur ([PLUGIN.tr.md](PLUGIN.tr.md) §2.1).
+Bir 7z arşivi LZMA, LZMA2 kullanmalı ya da sıkıştırmasız olmalı ve parolasız olmalıdır; diğerleri hatayla durur. RAR 1.3'ten RAR 7'ye kadar her sürümden, katı (solid) olsun olmasın, parolasız ve tek parçalık bir RAR arşivi okunur; içindeki Windows bağı, sabit bağ ya da dosya kopyası uyarıyla dışarıda bırakılır. Başka bir biçimi, deseni dosyanın adına uyan bir içe aktarıcı eklenti okur ([PLUGIN.tr.md](PLUGIN.tr.md) §2.1).
 
 ### 4.3 Fidye yazılımı alarmı
 
@@ -240,6 +240,7 @@ apeiron verify
 | SFTP | `russh`, `russh-sftp` | Saf Rust SSH ve SFTP, Windows'ta da (ADR-018) |
 | S3 | `object_store` | Apache Arrow tarafından bakılır; S3'te koşullu yazma (ADR-018) |
 | tar, zip ve 7z dışa aktarma | `tar`, `zip`, `sevenz-rust2` | Saf Rust; arşivler standart `tar`, `unzip` ve `7z` araçlarıyla izinler ve sembolik bağlar korunarak açılır |
+| RAR içe aktarma | `rars` | Saf Rust, Apache-2.0; her RAR sürümünü okur, yalnızca okuma kısmı derlenir |
 
 ## 8. Açık sorular
 
@@ -247,5 +248,5 @@ apeiron verify
 | --- | --- |
 | `backup` için varsayılan ref | `main`; birden fazla klasör için `--ref backup/<name>` |
 | `restore` boş olmayan bir klasöre yazabilir mi? | Karar verildi: yalnızca `--overwrite` ile; bu seçenek snapshot'ta olmayan hiçbir dosyayı silmez |
-| `export` RAR dosyası yazabilir mi? | Hayır. RAR arşivlerini yalnızca RARLAB'in kendi yazılımı oluşturabilir; açık bir uygulaması yoktur ve ücretsiz unRAR kodu arşiv oluşturmak için kullanılamaz. İçe aktarma için RAR dosyalarını okumak ileride eklenebilir |
+| `export` RAR dosyası yazabilir mi? | Hayır. RAR, RARLAB'in kendi biçimidir ve ücretsiz unRAR kodu arşiv oluşturmak için kullanılamaz; Apeiron yalnızca açık biçimler yazar. `import` RAR dosyalarını okur (bölüm 4.2) |
 | Aynı depoda eşzamanlı komutlar | Karar verildi: komutlar yan yana çalışabilir; `gc` yalnızca tek başına çalışır, aksi hâlde "kilitli" hatasıyla durur ([FORMAT.tr.md](FORMAT.tr.md) §12) |

@@ -63,7 +63,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox and the other services rclone reac
 | `apeiron diff <snapshot> <snapshot> [--text]` | Lists files added, removed and changed between two snapshots; `--text` also shows the changed lines of files a plugin handles ([TEXT.md](TEXT.md)) | Done |
 | `apeiron restore <snapshot> <target> [--path <path>] [--overwrite]` | Writes a snapshot (or one path in it) into a new or empty folder; with `--overwrite` into any folder, where the snapshot's files replace those at the same paths (each written beside the old one and renamed over it), other files stay, and a path of another kind, such as a folder where the snapshot has a file, stays with a warning | Done |
 | `apeiron export <snapshot> <file> [--format <format>] [--path <path>] [--split <size>]` | Writes a snapshot (or one path in it) into a new `.tar`, `.zip` or `.7z` file; the extension chooses the format unless `--format` is given. `--split` then cuts it into `<file>.001`, `<file>.002` … of that size, for a disk or a service with a limit; for a moment it needs the room of both, and joining them in order gives the file back (`cat file.0* > file` on Linux and macOS, `copy /b` on Windows) | Done |
-| `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z] [--message <text>]` | Stores a `.tar`, `.tar.gz`, `.tgz`, `.zip` or `.7z` archive, or another format an importer plugin reads, as a new snapshot of a ref (default `main`), section 4.2 | Done |
+| `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z\|rar] [--message <text>]` | Stores a `.tar`, `.tar.gz`, `.tgz`, `.zip`, `.7z` or `.rar` archive, or another format an importer plugin reads, as a new snapshot of a ref (default `main`), section 4.2 | Done |
 | `apeiron plugin search [<text>] [--store <url>]`, `apeiron plugin install <name> [--store <url>]`, `apeiron plugin index <file.wasm>...` | Lists the plugins of a store, installs one after checking its SHA-256 against the store's index, or prints an index ([PLUGIN.md](PLUGIN.md) §6) | Done |
 | `apeiron plugin add <file.wasm> --allow net:<host>`, `apeiron plugin settings <name> [<text>]` | Installs a plugin that reaches the network, granting the hosts it asks for, and shows or sets the settings a hook gets ([PLUGIN.md](PLUGIN.md) §2.2, §3.1) | Done |
 | `apeiron restore-test [<snapshot>] [--sample-mb <n>]` | Restores a random sample (default 100 MiB) of a snapshot into a temporary folder, checks every file and removes the folder; exit code 4 if a file is damaged | Done |
@@ -172,7 +172,7 @@ A file with the size and time the last snapshot of the ref recorded, and a time 
 | The same path twice | The later entry counts, as when unpacking |
 | Truncated or damaged data | The command fails and the ref does not move; what was stored is removed by `gc` |
 
-A 7z archive must use LZMA, LZMA2 or no compression and no password; others stop with an error. RAR archives cannot be imported. Another format is read by an importer plugin whose pattern matches the file's name ([PLUGIN.md](PLUGIN.md) §2.1).
+A 7z archive must use LZMA, LZMA2 or no compression and no password; others stop with an error. A RAR archive of any version, from RAR 1.3 to RAR 7, solid or not, is read when it has no password and is in one volume; a Windows link, hard link or file copy inside it is left out with a warning. Another format is read by an importer plugin whose pattern matches the file's name ([PLUGIN.md](PLUGIN.md) §2.1).
 
 ### 4.3 Ransomware alarm
 
@@ -240,6 +240,7 @@ apeiron verify
 | SFTP | `russh`, `russh-sftp` | Pure Rust SSH and SFTP, also on Windows (ADR-018) |
 | S3 | `object_store` | Maintained by Apache Arrow; conditional writes on S3 (ADR-018) |
 | tar, zip and 7z export | `tar`, `zip`, `sevenz-rust2` | Pure Rust; the archives open with the standard `tar`, `unzip` and `7z` tools, keeping permissions and symbolic links |
+| RAR import | `rars` | Pure Rust, Apache-2.0; reads every RAR version, only its reading part is built in |
 
 ## 8. Open questions
 
@@ -247,5 +248,5 @@ apeiron verify
 | --- | --- |
 | Default ref for `backup` | `main`; several folders use `--ref backup/<name>` |
 | May `restore` write into a non-empty folder? | Decided: only with `--overwrite`, which never removes a file the snapshot does not have |
-| Can `export` write RAR files? | No. Only RARLAB's own software may create RAR archives; there is no open implementation, and the free unRAR code may not be used to create them. Reading RAR files for an import may be added later |
+| Can `export` write RAR files? | No. RAR is RARLAB's own format, and the free unRAR code may not be used to create archives; Apeiron writes only open formats. `import` reads RAR files (section 4.2) |
 | Concurrent commands on one repository | Decided: commands may run side by side; `gc` runs only alone and otherwise stops with a "locked" error ([FORMAT.md](FORMAT.md) §12) |

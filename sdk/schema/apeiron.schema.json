@@ -1296,13 +1296,22 @@
     },
     "ImportFormat": {
       "description": "Archive formats `import` can read.",
-      "enum": [
-        "tar",
-        "tar.gz",
-        "zip",
-        "7z"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "tar",
+            "tar.gz",
+            "zip",
+            "7z"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "rar",
+          "description": "Read only: no open program may write RAR archives (CLI.md §8).",
+          "type": "string"
+        }
+      ]
     },
     "ImportOptions": {
       "properties": {

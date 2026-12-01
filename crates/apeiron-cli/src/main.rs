@@ -2613,6 +2613,7 @@ enum ImportFormatArg {
     Zip,
     #[value(name = "7z")]
     SevenZ,
+    Rar,
 }
 
 impl From<ImportFormatArg> for apeiron::ImportFormat {
@@ -2622,6 +2623,7 @@ impl From<ImportFormatArg> for apeiron::ImportFormat {
             ImportFormatArg::TarGz => apeiron::ImportFormat::TarGz,
             ImportFormatArg::Zip => apeiron::ImportFormat::Zip,
             ImportFormatArg::SevenZ => apeiron::ImportFormat::SevenZ,
+            ImportFormatArg::Rar => apeiron::ImportFormat::Rar,
         }
     }
 }

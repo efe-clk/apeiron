@@ -1,4 +1,4 @@
-//! Bringing a tar, zip or 7z archive in as a snapshot (CLI.md §4.2).
+//! Bringing a tar, zip, 7z or RAR archive in as a snapshot (CLI.md §4.2).
 //!
 //! An archive may come from anyone. Nothing here writes to a folder, and a
 //! name that climbs out of the archive is left out with a warning, so a tree
@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::SystemTime;
 
 use apeiron_core::{
@@ -40,11 +41,14 @@ pub enum ImportFormat {
     Zip,
     #[serde(rename = "7z")]
     SevenZ,
+    /// Read only: no open program may write RAR archives (CLI.md §8).
+    #[serde(rename = "rar")]
+    Rar,
 }
 
 impl ImportFormat {
     /// The format named by a file name (`.tar`, `.tar.gz`, `.tgz`, `.zip`,
-    /// `.7z`).
+    /// `.7z`, `.rar`).
     pub fn from_path(path: &Path) -> Option<Self> {
         let name = path.file_name()?.to_str()?.to_ascii_lowercase();
         if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
@@ -55,6 +59,8 @@ impl ImportFormat {
             Some(ImportFormat::Zip)
         } else if name.ends_with(".7z") {
             Some(ImportFormat::SevenZ)
+        } else if name.ends_with(".rar") {
+            Some(ImportFormat::Rar)
         } else {
             None
         }
@@ -551,6 +557,208 @@ fn read_7z_entry(
     Ok(())
 }
 
+/// One member of a RAR archive, as the reading thread hands it over.
+enum RarMember {
+    Dir(Vec<u8>, Attrs),
+    /// A file, or with `link` a RAR 4 link whose content is its target. The
+    /// content arrives on the receiver, which ends when the member does.
+    File {
+        name: Vec<u8>,
+        attrs: Attrs,
+        link: bool,
+        content: Receiver<Vec<u8>>,
+    },
+    Link(Vec<u8>, Vec<u8>, Attrs),
+    Unsupported(Vec<u8>, &'static str),
+}
+
+/// Hands decoded bytes to the importing thread. Dropped by the reader when
+/// the member ends, which ends the receiver.
+struct RarSink(SyncSender<Vec<u8>>);
+
+impl io::Write for RarSink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .send(buf.to_vec())
+            .map_err(|_| io::Error::other("the import stopped"))?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The bytes of one member, read as they are decoded.
+struct RarContent {
+    rx: Receiver<Vec<u8>>,
+    buf: Vec<u8>,
+    at: usize,
+}
+
+impl Read for RarContent {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        while self.at == self.buf.len() {
+            match self.rx.recv() {
+                Ok(next) => {
+                    self.buf = next;
+                    self.at = 0;
+                }
+                Err(_) => return Ok(0),
+            }
+        }
+        let n = out.len().min(self.buf.len() - self.at);
+        out[..n].copy_from_slice(&self.buf[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+/// Reads a RAR archive of any version. The reader pushes each member's bytes
+/// into a writer, so it runs on a thread of its own and hands them over
+/// through small channels: memory stays bounded however large a file is.
+fn read_rar(import: &mut Import<'_, '_>, file: File) -> Result<()> {
+    const UNIX_RAR4: u64 = 3;
+    const UNIX_RAR5: u64 = 1;
+    const REDIRECT_UNIX_SYMLINK: u64 = 1;
+    let archive = rars::ArchiveReader::read_reader(file).map_err(|e| {
+        if e.kind() == rars::ErrorKind::PasswordRequired {
+            Error::InvalidInput("encrypted RAR archives cannot be imported".into())
+        } else {
+            damaged(e)
+        }
+    })?;
+    let (members_tx, members_rx) = sync_channel::<RarMember>(1);
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(move || {
+            archive.extract_with_control(rars::ArchiveReadOptions::new(), |member| {
+                let meta = &member.meta;
+                if meta.is_encrypted {
+                    return Err(rars::Error::NeedPassword);
+                }
+                if meta.is_split_before || meta.is_split_after {
+                    return Err(rars::Error::InvalidHeader("a file split across volumes"));
+                }
+                let name = member.decoded_name(None)?.into_owned();
+                let unix = match (meta.family, meta.host_os) {
+                    (rars::ArchiveFamily::Rar50Plus, Some(UNIX_RAR5))
+                    | (rars::ArchiveFamily::Rar15To40, Some(UNIX_RAR4)) => {
+                        Some(meta.file_attr as u32)
+                    }
+                    _ => None,
+                };
+                let attrs = Attrs {
+                    mode: unix.map(|m| (m & 0o7777) as u16),
+                    mtime: meta.modification_time().map(os::to_time),
+                    uid: None,
+                    gid: None,
+                };
+                let redirection = match &member.detail {
+                    rars::ArchiveMemberDetail::Rar50Plus { redirection, .. } => {
+                        redirection.as_ref()
+                    }
+                    _ => None,
+                };
+                let (handed, decision) = if meta.is_directory {
+                    (RarMember::Dir(name, attrs), rars::ExtractionDecision::Skip)
+                } else if let Some(link) = redirection {
+                    let handed = if link.redirection_type == REDIRECT_UNIX_SYMLINK
+                        && !link.target_name.is_empty()
+                    {
+                        RarMember::Link(name, link.target_name.clone(), attrs)
+                    } else {
+                        RarMember::Unsupported(name, "a Windows link, hard link or file copy")
+                    };
+                    (handed, rars::ExtractionDecision::Skip)
+                } else {
+                    let (tx, rx) = sync_channel(4);
+                    (
+                        RarMember::File {
+                            name,
+                            attrs,
+                            link: unix.is_some_and(|m| m & S_IFMT == S_IFLNK),
+                            content: rx,
+                        },
+                        rars::ExtractionDecision::Extract(Box::new(RarSink(tx))),
+                    )
+                };
+                match members_tx.send(handed) {
+                    Ok(()) => Ok(decision),
+                    // The import stopped; its own error is the one to report.
+                    Err(_) => Ok(rars::ExtractionDecision::Stop),
+                }
+            })
+        });
+        let taken = take_rar_members(import, members_rx);
+        let read = reader
+            .join()
+            .unwrap_or(Err(rars::Error::InvalidHeader("the RAR reader failed")));
+        taken?;
+        match read {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == rars::ErrorKind::PasswordRequired => Err(Error::InvalidInput(
+                "encrypted RAR archives cannot be imported".into(),
+            )),
+            Err(e) => Err(damaged(e)),
+        }
+    })
+}
+
+fn take_rar_members(import: &mut Import<'_, '_>, members: Receiver<RarMember>) -> Result<()> {
+    for member in members {
+        import.ctl.check()?;
+        match member {
+            RarMember::Dir(name, attrs) => {
+                if let Some(parts) = import.check_path(&name) {
+                    import.add_dir(&parts, attrs);
+                }
+            }
+            RarMember::Link(name, target, attrs) => {
+                if let Some(parts) = import.check_path(&name).filter(|p| !p.is_empty()) {
+                    import.add_item(&parts, item(EntryKind::Symlink { target }, attrs));
+                }
+            }
+            RarMember::Unsupported(name, what) => {
+                import.warn(&name, WarningKind::Unsupported, what);
+            }
+            RarMember::File {
+                name,
+                attrs,
+                link,
+                content,
+            } => {
+                let mut content = RarContent {
+                    rx: content,
+                    buf: Vec::new(),
+                    at: 0,
+                };
+                let Some(parts) = import.check_path(&name).filter(|p| !p.is_empty()) else {
+                    // Read to the end, so the reader goes on to the next member.
+                    io::copy(&mut content, &mut io::sink()).map_err(damaged)?;
+                    continue;
+                };
+                if link {
+                    let mut target = Vec::new();
+                    (&mut content)
+                        .take(MAX_LINK)
+                        .read_to_end(&mut target)
+                        .map_err(damaged)?;
+                    io::copy(&mut content, &mut io::sink()).map_err(damaged)?;
+                    if target.is_empty() {
+                        import.warn(&name, WarningKind::Unsupported, "a link without a target");
+                    } else {
+                        import.add_item(&parts, item(EntryKind::Symlink { target }, attrs));
+                    }
+                } else {
+                    let stored = import.store(content)?;
+                    import.add_item(&parts, item(stored, attrs));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Stores the archive as a new snapshot and moves the ref to it. If it is
 /// damaged, or the operation fails or is cancelled, the ref is not moved.
 pub fn import(
@@ -616,6 +824,7 @@ pub fn import_with(
         }
         (Some(ImportFormat::Zip), _) => read_zip(&mut state, file)?,
         (Some(ImportFormat::SevenZ), _) => read_7z(&mut state, file)?,
+        (Some(ImportFormat::Rar), _) => read_rar(&mut state, file)?,
         (None, Some(reader)) => {
             let mut content = Vec::new();
             file.take(PLUGIN_FILE_LIMIT + 1)
@@ -729,7 +938,7 @@ mod tests {
         assert_eq!(f("a.tgz"), Some(ImportFormat::TarGz));
         assert_eq!(f("a.zip"), Some(ImportFormat::Zip));
         assert_eq!(f("a.7Z"), Some(ImportFormat::SevenZ));
-        assert_eq!(f("a.rar"), None);
+        assert_eq!(f("a.RAR"), Some(ImportFormat::Rar));
     }
 
     #[test]
