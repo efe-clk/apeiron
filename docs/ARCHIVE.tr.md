@@ -73,14 +73,13 @@ Apeiron'un S3'e yazdığı her nesne, Object Lock'lu kovaların istediği ve ver
 | `retention`, `add_retention` (API.tr.md §8) | Programlar için aynısı |
 | `apeiron hold add <refs> --reason <metin>`, `hold list`, `hold lift <id> --reason <metin>` | Yasal saklama kilitlerini koyar, listeler ya da kaldırır (§2.1) |
 | `holds`, `add_hold`, `lift_hold` (API.tr.md §8) | Programlar için aynısı; web arayüzünde yalnızca bir `admin` için |
-| Web ve masaüstü arayüzlerinin Saklama sayfası | Kuralları listeler ve bir uyarıdan sonra kural ekler; web arayüzünde yalnızca bir `admin` için |
+| Web ve masaüstü arayüzlerinin Saklama sayfası ve terminal arayüzünün Saklama ekranı | Kuralları listeler ve bir uyarıdan sonra kural ekler; kilitleri kaldırılışlarıyla listeler, kilit koyar ve gerekçeyle kaldırır, her birini bir uyarıdan sonra; web arayüzünde yalnızca bir `admin` için |
 | Korunan bir ref'i herhangi bir programla silmek ya da geri almak | `conflict` ve kalan gün sayısıyla reddedilir |
 
 ## 6. Bu işin parçası olmayanlar
 
 | Konu | Nerede |
 | --- | --- |
-| Saklama sayfasında kilitler | Sonra; o zamana kadar `apeiron hold` ve JSON API |
 | SFTP ya da klasör uzak depoları için Object Lock | Apeiron'da mümkün değil; böyle bir depolamanın ZFS ya da bir yedek cihazınınki gibi kendi değiştirilemez anlık görüntüleri gerekir |
 | Korunan bir geçmişin ortasından tek tek eski snapshot'ları silmek | Planlanmadı: ortası kaybolabilen bir geçmiş arşiv değildir |
 
@@ -92,4 +91,5 @@ Apeiron'un S3'e yazdığı her nesne, Object Lock'lu kovaların istediği ve ver
 | `apeiron` | `retention`, `add_retention`, `holds`, `add_hold`, `lift_hold` | Tamamlandı |
 | `apeiron-remote` | Her S3 yazmasında SHA-256 sağlama toplamları | Tamamlandı |
 | `apeiron-cli` | `apeiron retention`, `apeiron hold` | Tamamlandı |
-| `apeiron-server` | Saklama sayfası | Tamamlandı |
+| `apeiron-server` | Kilitleriyle birlikte Saklama sayfası | Tamamlandı |
+| `apeiron-tui` | Kilitleriyle birlikte Saklama ekranı | Tamamlandı |

@@ -1104,9 +1104,9 @@ async function schedule() {
 async function retention() {
   showNav("retention");
   show(h("p", {}, t("loading")));
-  let rules;
+  let rules, holds;
   try {
-    rules = await call("retention");
+    [rules, holds] = await Promise.all([call("retention"), call("holds")]);
   } catch (err) {
     show(h("h1", {}, t("retention_heading")), errorMessage(err));
     return;
@@ -1145,7 +1145,70 @@ async function retention() {
     h("h2", {}, t("retention_add")),
     h("div", { class: "card" }, form),
     status,
+    ...holdSection(holds),
   );
+}
+
+// Legal holds (ARCHIVE.md §2.1), shown under the retention rules.
+function holdSection(holds) {
+  const refs = h("input", { type: "text", autocomplete: "off", autocapitalize: "none", spellcheck: "false", required: true });
+  const reason = h("input", { type: "text", maxlength: 200, required: true });
+  const status = h("div");
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    status.replaceChildren();
+    const request = { refs: refs.value.trim(), reason: reason.value.trim() };
+    if (!confirm(t("holds_ask", request))) return;
+    try {
+      await call("add_hold", request);
+      retention();
+    } catch (err) {
+      status.replaceChildren(errorMessage(err));
+    }
+  } },
+    ...field(t("retention_refs"), refs, t("retention_refs_hint")),
+    ...field(t("holds_reason"), reason, t("holds_reason_hint")),
+    h("div", { class: "actions" }, h("button", { type: "submit", class: "primary" }, t("holds_add"))),
+  );
+  // Lifting asks for its own reason in the row.
+  const liftCell = (hold) => {
+    const cell = h("td", { class: "nowrap" });
+    const ask = () => {
+      const why = h("input", { type: "text", maxlength: 200, required: true, placeholder: t("holds_lift_reason") });
+      cell.replaceChildren(h("form", { onsubmit: async (e) => {
+        e.preventDefault();
+        if (!confirm(t("holds_lift_ask", { refs: hold.refs }))) return;
+        try {
+          await call("lift_hold", { id: hold.id, reason: why.value.trim() });
+          retention();
+        } catch (err) {
+          cell.append(errorMessage(err));
+        }
+      } }, why, " ", h("button", { type: "submit" }, t("holds_lift"))));
+      why.focus();
+    };
+    cell.append(h("button", { type: "button", onclick: ask }, t("holds_lift")));
+    return cell;
+  };
+  const rows = holds.map((x) => h("tr", {},
+    h("td", { class: "nowrap" }, x.refs),
+    h("td", {}, x.reason),
+    h("td", {}, when({ seconds: x.added })),
+    x.lift
+      ? h("td", {}, t("holds_lifted", { when: when({ seconds: x.lift.lifted }), reason: x.lift.reason }))
+      : liftCell(x)));
+  return [
+    h("h1", {}, t("holds_heading")),
+    h("p", { class: "muted" }, t("holds_intro")),
+    holds.length
+      ? h("div", { class: "card scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, ...["retention_refs", "holds_reason", "holds_added", "holds_state"].map((k) => h("th", {}, t(k))))),
+        h("tbody", {}, ...rows)))
+      : h("p", {}, t("holds_none")),
+    h("h2", {}, t("holds_add")),
+    h("div", { class: "card" }, form),
+    status,
+  ];
 }
 
 // ---- Reviews (REVIEW.md) ----

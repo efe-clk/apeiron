@@ -34,7 +34,7 @@ Every screen of the desktop interface is here, with the same words.
 | Plugins | Lists, installs from a `.wasm` file and removes plugins | Done |
 | Schedule | The jobs of the background service with their last and next run; the jobs file opens in the user's editor and is saved only when valid | Done |
 | Reviews | Lists reviews, asks for one, and shows one with its steps and changes; comment, approve, ask for changes, close and merge | Done |
-| Retention | Lists retention rules and adds one after a warning | Done |
+| Retention | Lists retention rules and adds one after a warning; lists legal holds, places one and lifts one with a reason | Done |
 | Report | A compliance report, optionally with verify and the remotes | Done |
 
 Folders are chosen with a folder browser inside the terminal, or typed.

@@ -1,10 +1,11 @@
-//! Checking the repository, the compliance report and the retention rules.
+//! Checking the repository, the compliance report, the retention rules and
+//! the legal holds.
 
 use serde_json::{Value, json};
 
 use super::Status;
 use crate::format::{self, list, num, text};
-use crate::page::{Act, Item, Page, Running, Tone, act, button, input, muted, row};
+use crate::page::{Act, Item, Page, Running, Tone, act, act_on, button, input, muted, row};
 use crate::{Ctx, Nav, Screen, Step};
 
 #[derive(Default)]
@@ -265,6 +266,7 @@ impl Screen for Report {
 #[derive(Default)]
 pub(crate) struct Retention {
     rules: Vec<Value>,
+    holds: Vec<Value>,
     status: Status,
 }
 
@@ -276,6 +278,11 @@ impl Screen for Retention {
     fn load(&mut self, cx: &Ctx) -> apeiron::Result<()> {
         self.rules = cx
             .call("retention", Value::Null)?
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        self.holds = cx
+            .call("holds", Value::Null)?
             .as_array()
             .cloned()
             .unwrap_or_default();
@@ -324,6 +331,7 @@ impl Screen for Retention {
             ),
             Item::Buttons(vec![button('a', cx.t("retention_add"), act("add"))]),
         ]);
+        self.hold_items(cx, &mut items);
         items.extend(self.status.items());
         items
     }
@@ -332,7 +340,29 @@ impl Screen for Retention {
         self.status.clear();
         let refs = page.value("refs").trim().to_owned();
         let days = page.value("days").trim().to_owned();
+        let reason = page.value("reason").trim().to_owned();
         match act.id {
+            "hold" => {
+                let refs = page.value("hold_refs").trim().to_owned();
+                let question = cx.tw("holds_ask", &[("refs", refs), ("reason", reason)]);
+                page.ask(question, crate::page::act("hold_sure"));
+                Step::Stay
+            }
+            "hold_sure" => {
+                let refs = page.value("hold_refs").trim().to_owned();
+                self.call(cx, "add_hold", json!({"refs": refs, "reason": reason}))
+            }
+            "lift" => {
+                let refs = text(&self.holds[act.arg], "refs");
+                let question = cx.tw("holds_lift_ask", &[("refs", refs)]);
+                page.ask(question, crate::page::act_on("lift_sure", act.arg));
+                Step::Stay
+            }
+            "lift_sure" => {
+                let id = text(&self.holds[act.arg], "id");
+                let reason = page.value("lift_reason").trim().to_owned();
+                self.call(cx, "lift_hold", json!({"id": id, "reason": reason}))
+            }
             "add" => {
                 let question = cx.tw("retention_ask", &[("refs", refs), ("days", days)]);
                 page.ask(question, crate::page::act("sure"));
@@ -356,5 +386,90 @@ impl Screen for Retention {
             }
             _ => Step::Stay,
         }
+    }
+}
+
+impl Retention {
+    fn call(&mut self, cx: &mut Ctx, operation: &str, request: Value) -> Step {
+        match cx.call(operation, request) {
+            Ok(_) => Step::Reload,
+            Err(e) => {
+                self.status.error(cx, &e);
+                Step::Stay
+            }
+        }
+    }
+
+    /// The legal holds (ARCHIVE.md §2.1), under the retention rules.
+    fn hold_items(&self, cx: &Ctx, items: &mut Vec<Item>) {
+        items.push(Item::Heading(cx.t("holds_heading")));
+        items.push(muted(cx.t("holds_intro")));
+        if self.holds.is_empty() {
+            items.push(Item::Text(cx.t("holds_none"), Tone::Plain));
+        } else {
+            items.push(Item::Row {
+                cells: vec![
+                    cx.t("retention_refs"),
+                    cx.t("holds_reason"),
+                    cx.t("holds_added"),
+                    cx.t("holds_state"),
+                ],
+                tone: Tone::Muted,
+                buttons: Vec::new(),
+            });
+        }
+        let mut open = false;
+        for (n, x) in self.holds.iter().enumerate() {
+            let (state, buttons) = match x.get("lift") {
+                Some(lift) => (
+                    cx.tw(
+                        "holds_lifted",
+                        &[
+                            (
+                                "when",
+                                format::seconds(lift["lifted"].as_i64().unwrap_or(0)),
+                            ),
+                            ("reason", text(lift, "reason")),
+                        ],
+                    ),
+                    Vec::new(),
+                ),
+                None => {
+                    open = true;
+                    (
+                        String::new(),
+                        vec![button('l', cx.t("holds_lift"), act_on("lift", n))],
+                    )
+                }
+            };
+            items.push(row(
+                vec![
+                    text(x, "refs"),
+                    text(x, "reason"),
+                    format::seconds(x["added"].as_i64().unwrap_or(0)),
+                    state,
+                ],
+                buttons,
+            ));
+        }
+        if open {
+            items.push(Item::Input(
+                input("lift_reason", cx.t("holds_lift_reason")).hint(cx.t("holds_reason_hint")),
+            ));
+        }
+        items.extend([
+            Item::Heading(cx.t("holds_add")),
+            Item::Input(
+                input("hold_refs", cx.t("retention_refs"))
+                    .hint(cx.t("retention_refs_hint"))
+                    .submit(act("hold")),
+            ),
+            Item::Input(
+                input("reason", cx.t("holds_reason"))
+                    .hint(cx.t("holds_reason_hint"))
+                    .submit(act("hold")),
+            ),
+            Item::Buttons(vec![button('h', cx.t("holds_add"), act("hold"))]),
+        ]);
     }
 }

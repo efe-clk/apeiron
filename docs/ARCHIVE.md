@@ -73,14 +73,13 @@ Every object Apeiron writes to S3 carries a SHA-256 checksum, which buckets with
 | `retention`, `add_retention` (API.md §8) | The same for programs |
 | `apeiron hold add <refs> --reason <text>`, `hold list`, `hold lift <id> --reason <text>` | Places, lists or lifts legal holds (§2.1) |
 | `holds`, `add_hold`, `lift_hold` (API.md §8) | The same for programs; in the web interface for an `admin` only |
-| The Retention page of the web and desktop interfaces | Lists the rules and adds one after a warning; in the web interface for an `admin` only |
+| The Retention page of the web and desktop interfaces, and the terminal interface's Retention screen | Lists the rules and adds one after a warning; lists the holds with their lifts, places a hold and lifts one with a reason, each after a warning; in the web interface for an `admin` only |
 | Deleting or moving a kept ref back, by any program | Refused with `conflict` and the days left |
 
 ## 6. Not part of this work item
 
 | Item | Where |
 | --- | --- |
-| Holds on the Retention page | Later; `apeiron hold` and the JSON API until then |
 | Object Lock for SFTP or folder remotes | Not possible in Apeiron; such storage needs its own immutable snapshots, such as those of ZFS or a backup appliance |
 | Deleting single old snapshots from the middle of a kept history | Not planned: a history that can lose its middle is not an archive |
 
@@ -92,4 +91,5 @@ Every object Apeiron writes to S3 carries a SHA-256 checksum, which buckets with
 | `apeiron` | `retention`, `add_retention`, `holds`, `add_hold`, `lift_hold` | Done |
 | `apeiron-remote` | SHA-256 checksums on every S3 write | Done |
 | `apeiron-cli` | `apeiron retention`, `apeiron hold` | Done |
-| `apeiron-server` | The Retention page | Done |
+| `apeiron-server` | The Retention page, with the holds | Done |
+| `apeiron-tui` | The Retention screen, with the holds | Done |

@@ -34,7 +34,7 @@ Masaüstü arayüzünün her ekranı buradadır, aynı sözcüklerle.
 | Eklentiler | Eklentileri listeler, bir `.wasm` dosyasından kurar ve kaldırır | Tamamlandı |
 | Zamanlama | Arka plan hizmetinin işleri, son ve sonraki çalışmalarıyla; iş dosyası kullanıcının düzenleyicisinde açılır ve yalnızca geçerliyse kaydedilir | Tamamlandı |
 | İncelemeler | İncelemeleri listeler, yenisini ister ve birini adımları ve değişiklikleriyle gösterir; yorum, onay, değişiklik isteme, kapatma ve birleştirme | Tamamlandı |
-| Saklama | Saklama kurallarını listeler ve bir uyarıdan sonra yenisini ekler | Tamamlandı |
+| Saklama | Saklama kurallarını listeler ve bir uyarıdan sonra yenisini ekler; yasal saklama kilitlerini listeler, kilit koyar ve gerekçeyle kaldırır | Tamamlandı |
 | Rapor | Bir uyumluluk raporu; istenirse denetim ve uzak hedeflerle | Tamamlandı |
 
 Klasörler terminalin içindeki bir klasör gezgininde seçilir ya da yazılır.

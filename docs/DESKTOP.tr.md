@@ -44,7 +44,7 @@ Ekranı olmayan bir bilgisayarda `apeiron-desktop` bunu söyler ve aynı ekranla
 | Eklentiler | Kurulu eklentileri işledikleri dosyalarla listeler, bir `.wasm` dosyasından eklenti kurar ve kaldırır; `apeiron plugin` gibi (PLUGIN.tr.md §1) | Tamamlandı |
 | Zamanlama | Arka plan hizmetinin işlerini son sonuçları ve sonraki çalışmalarıyla gösterir ve iş dosyasını düzenler; hatalı bir dosya kaydedilmez, elle bozulmuş bir dosya hatasıyla birlikte gösterilir (DAEMON.tr.md §3) | Tamamlandı |
 | İncelemeler | İncelemeleri listeler, iki ref arasında inceleme ister ve birini adımlarıyla ve dalının farkıyla gösterir; yorum, onay, değişiklik isteme, kapatma ve birleştirme düğmeleriyle (REVIEW.tr.md) | Tamamlandı |
-| Saklama | Saklama kurallarını listeler ve uyarıdan sonra kural ekler (ARCHIVE.tr.md §5) | Tamamlandı |
+| Saklama | Saklama kurallarını listeler ve uyarıdan sonra kural ekler; yasal saklama kilitlerini listeler, kilit koyar ve gerekçeyle kaldırır (ARCHIVE.tr.md §5) | Tamamlandı |
 | Rapor | Bir uyumluluk raporunun bulguları, deposu ve yedekleri; doğrulama ve uzak depolarla karşılaştırma seçeneğiyle (REPORTS.tr.md §5) | Tamamlandı |
 
 Sözcükler formatı değil kullanıcıyı izler: bir ref yedek, bir snapshot sürüm olarak gösterilir; kimlikler yalnızca bir ayrıntı satırında görünür.
