@@ -47,7 +47,7 @@ fn files_are_added_beside_what_the_backup_holds() {
 
     let out = root.join("out");
     let head = repo.read_ref("backup/inbox").unwrap().unwrap();
-    restore(&repo, &head, b"", &out, &Control::new()).unwrap();
+    restore(&repo, &head, b"", &out, false, &Control::new()).unwrap();
     let read = |p: &str| fs::read_to_string(out.join(p)).unwrap();
     assert_eq!(read("uploads/a.txt"), "already here");
     assert_eq!(read("uploads/a (2).txt"), "new");

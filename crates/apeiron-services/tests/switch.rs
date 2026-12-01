@@ -132,7 +132,7 @@ fn a_folder_follows_branches_and_keeps_unsaved_work() {
         pairs(&[("a.txt", "main a"), ("sub/b.txt", "b")])
     );
     let back = root.join("back");
-    restore(&repo, &saved, b"", &back, &Control::new()).unwrap();
+    restore(&repo, &saved, b"", &back, false, &Control::new()).unwrap();
     assert_eq!(
         read(&back),
         pairs(&[
@@ -170,7 +170,7 @@ fn a_folder_never_switched_must_hold_what_a_ref_has() {
     // A folder restored from a ref may switch.
     let restored = root.join("restored");
     let main = repo.read_ref("main").unwrap().unwrap();
-    restore(&repo, &main, b"", &restored, &Control::new()).unwrap();
+    restore(&repo, &main, b"", &restored, false, &Control::new()).unwrap();
     let out = go(&mut repo, &restored, "main", false).unwrap();
     assert!(out.changes.is_empty() && out.saved.is_none(), "{out:?}");
 }

@@ -695,7 +695,8 @@ impl Repository {
         })
     }
 
-    /// Writes a snapshot, or one path in it, into a new or empty folder.
+    /// Writes a snapshot, or one path in it, into a new or empty folder, or
+    /// over the files of any folder with `overwrite`.
     pub fn restore(&self, request: RestoreRequest) -> Result<Job<RestoreReport>> {
         let snapshot = self.resolve(&request.snapshot)?;
         let repo = self.clone();
@@ -706,6 +707,7 @@ impl Repository {
                 &snapshot,
                 request.path.as_bytes(),
                 &request.target,
+                request.overwrite,
                 ctl,
             )?)
         })

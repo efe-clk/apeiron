@@ -27,11 +27,15 @@ pub struct RepoInfo {
 pub struct RestoreRequest {
     /// A snapshot spec (API.md §8.4).
     pub snapshot: String,
-    /// A new or empty folder.
+    /// A new or empty folder, or any folder with `overwrite`.
     pub target: PathBuf,
     /// A path inside the snapshot; empty or absent for everything.
     #[serde(default)]
     pub path: Name,
+    /// Lets `target` hold files already: the snapshot's files replace those
+    /// at the same paths, and the others stay.
+    #[serde(default)]
+    pub overwrite: bool,
 }
 
 /// Which remote to clean (FORMAT.md §15.8).

@@ -61,7 +61,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox and the other services rclone reac
 | `apeiron log [<ref>] [--grep <text>]` | Lists the snapshots of a ref, newest first; `--grep` keeps those whose message, author, host or metadata hold the text, ignoring case | Done |
 | `apeiron ls <snapshot> [<path>]` | Lists the files and folders inside a snapshot | Done |
 | `apeiron diff <snapshot> <snapshot> [--text]` | Lists files added, removed and changed between two snapshots; `--text` also shows the changed lines of files a plugin handles ([TEXT.md](TEXT.md)) | Done |
-| `apeiron restore <snapshot> <target> [--path <path>]` | Writes a snapshot (or one path in it) into a new or empty folder | Done |
+| `apeiron restore <snapshot> <target> [--path <path>] [--overwrite]` | Writes a snapshot (or one path in it) into a new or empty folder; with `--overwrite` into any folder, where the snapshot's files replace those at the same paths (each written beside the old one and renamed over it), other files stay, and a path of another kind, such as a folder where the snapshot has a file, stays with a warning | Done |
 | `apeiron export <snapshot> <file> [--format <format>] [--path <path>] [--split <size>]` | Writes a snapshot (or one path in it) into a new `.tar`, `.zip` or `.7z` file; the extension chooses the format unless `--format` is given. `--split` then cuts it into `<file>.001`, `<file>.002` … of that size, for a disk or a service with a limit; for a moment it needs the room of both, and joining them in order gives the file back (`cat file.0* > file` on Linux and macOS, `copy /b` on Windows) | Done |
 | `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z] [--message <text>]` | Stores a `.tar`, `.tar.gz`, `.tgz`, `.zip` or `.7z` archive, or another format an importer plugin reads, as a new snapshot of a ref (default `main`), section 4.2 | Done |
 | `apeiron plugin search [<text>] [--store <url>]`, `apeiron plugin install <name> [--store <url>]`, `apeiron plugin index <file.wasm>...` | Lists the plugins of a store, installs one after checking its SHA-256 against the store's index, or prints an index ([PLUGIN.md](PLUGIN.md) §6) | Done |
@@ -246,6 +246,6 @@ apeiron verify
 | Question | Proposal |
 | --- | --- |
 | Default ref for `backup` | `main`; several folders use `--ref backup/<name>` |
-| May `restore` write into a non-empty folder? | No in Stage 1; a later `--overwrite` flag may allow it |
+| May `restore` write into a non-empty folder? | Decided: only with `--overwrite`, which never removes a file the snapshot does not have |
 | Can `export` write RAR files? | No. Only RARLAB's own software may create RAR archives; there is no open implementation, and the free unRAR code may not be used to create them. Reading RAR files for an import may be added later |
 | Concurrent commands on one repository | Decided: commands may run side by side; `gc` runs only alone and otherwise stops with a "locked" error ([FORMAT.md](FORMAT.md) §12) |

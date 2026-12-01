@@ -160,7 +160,7 @@ fn backup_and_restore_round_trip() {
 
     let ctl = Control::new();
     let target = s.root.join("restored");
-    let restored = restore(&s.repo, &out.snapshot, b"", &target, &ctl).unwrap();
+    let restored = restore(&s.repo, &out.snapshot, b"", &target, false, &ctl).unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
     assert_eq!(restored.files, 4);
     assert_same(&s.src.clone(), &target);
@@ -240,7 +240,7 @@ fn restore_refuses_non_empty_target_and_restores_one_file() {
     fs::create_dir(&busy).unwrap();
     fs::write(busy.join("keep"), b"mine").unwrap();
     assert!(matches!(
-        restore(&s.repo, &out.snapshot, b"", &busy, &Control::new()),
+        restore(&s.repo, &out.snapshot, b"", &busy, false, &Control::new()),
         Err(Error::AlreadyExists(_))
     ));
     assert_eq!(fs::read(busy.join("keep")).unwrap(), b"mine");
@@ -251,10 +251,47 @@ fn restore_refuses_non_empty_target_and_restores_one_file() {
         &out.snapshot,
         b"docs/deep/note.md",
         &one,
+        false,
         &Control::new(),
     )
     .unwrap();
     assert_eq!(fs::read_to_string(one.join("note.md")).unwrap(), "çğüşöı");
+}
+
+#[test]
+fn restore_with_overwrite_replaces_files_and_keeps_others() {
+    let mut s = Setup::new();
+    fill(&s.src.clone());
+    let out = s.backup();
+    let busy = s.root.join("busy");
+    fs::create_dir_all(busy.join("docs/deep")).unwrap();
+    fs::write(busy.join("small.txt"), b"old content").unwrap();
+    fs::write(busy.join("docs/deep/note.md"), b"old").unwrap();
+    fs::write(busy.join("keep"), b"mine").unwrap();
+    // A folder where the snapshot has a file stays, with a warning.
+    fs::create_dir(busy.join("empty.txt")).unwrap();
+
+    let done = restore(&s.repo, &out.snapshot, b"", &busy, true, &Control::new()).unwrap();
+    assert_eq!(fs::read(busy.join("small.txt")).unwrap(), b"hello");
+    assert_eq!(
+        fs::read_to_string(busy.join("docs/deep/note.md")).unwrap(),
+        "çğüşöı"
+    );
+    assert_eq!(fs::read(busy.join("keep")).unwrap(), b"mine");
+    assert!(busy.join("empty.txt").is_dir());
+    assert!(busy.join("empty-dir").is_dir());
+    assert_eq!(done.warnings.len(), 1);
+    assert_eq!(done.warnings[0].path.to_string(), "empty.txt");
+    let leftovers: Vec<_> = fs::read_dir(&busy)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .ends_with(".apeiron-restore")
+        })
+        .collect();
+    assert!(leftovers.is_empty());
 }
 
 #[test]
@@ -283,7 +320,7 @@ fn cancelled_restore_removes_partial_file() {
     ctl.cancel();
     let target = s.root.join("t");
     assert!(matches!(
-        restore(&s.repo, &out.snapshot, b"", &target, &ctl),
+        restore(&s.repo, &out.snapshot, b"", &target, false, &ctl),
         Err(Error::Cancelled)
     ));
     assert!(!target.join("big.bin").exists());
@@ -365,7 +402,7 @@ fn non_utf8_names_round_trip() {
     assert_eq!(names, [Name(b"bad\xffname".to_vec())]);
 
     let target = s.root.join("restored");
-    restore(&s.repo, &out.snapshot, b"", &target, &Control::new()).unwrap();
+    restore(&s.repo, &out.snapshot, b"", &target, false, &Control::new()).unwrap();
     assert_eq!(fs::read(target.join(odd)).unwrap(), b"bytes");
 }
 
@@ -399,7 +436,7 @@ fn a_backup_leaves_out_what_the_patterns_and_the_file_name() {
     assert_eq!(out.excluded, 3);
     assert_eq!(out.files, 2);
     let target = s.root.join("out");
-    restore(&s.repo, &out.snapshot, b"", &target, &Control::new()).unwrap();
+    restore(&s.repo, &out.snapshot, b"", &target, false, &Control::new()).unwrap();
     assert!(target.join("docs/c.txt").exists());
     assert!(target.join(apeiron_services::IGNORE_FILE).exists());
     assert!(!target.join("node_modules").exists());
@@ -447,7 +484,7 @@ fn a_file_that_did_not_change_is_not_read_again() {
     let seen = backup(&mut s.repo, &options, &Control::new()).unwrap();
     assert_eq!(seen.unchanged, 0);
     let out = s.root.join("out");
-    restore(&s.repo, &seen.snapshot, b"", &out, &Control::new()).unwrap();
+    restore(&s.repo, &seen.snapshot, b"", &out, false, &Control::new()).unwrap();
     assert_eq!(fs::read(out.join("a.txt")).unwrap(), b"other");
 
     // A new size is always read, and so is a file modified just now.

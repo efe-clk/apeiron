@@ -40,7 +40,7 @@ impl Setup {
     fn restored(&self, name: &str) -> PathBuf {
         let out = self.root.join(name);
         let id = self.repo.read_ref("imported").unwrap().unwrap();
-        restore(&self.repo, &id, b"", &out, &Control::new()).unwrap();
+        restore(&self.repo, &id, b"", &out, false, &Control::new()).unwrap();
         out
     }
 }

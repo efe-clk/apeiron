@@ -174,6 +174,10 @@ enum Command {
         /// Path inside the snapshot to restore
         #[arg(long, default_value = "")]
         path: String,
+        /// Write into a folder that holds files: the snapshot's files replace
+        /// those at the same paths, and the others stay
+        #[arg(long)]
+        overwrite: bool,
     },
     /// Write a snapshot, or one path in it, into a new tar, zip or 7z file
     Export {
@@ -3090,6 +3094,7 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
             snapshot,
             target,
             path,
+            overwrite,
         } => {
             let audit = CliAudit::find(cli.repo.as_deref())?;
             let repo = open(cli.repo, password_file)?;
@@ -3097,6 +3102,7 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
                 snapshot,
                 target: target.clone(),
                 path: Name::from(path.as_str()),
+                overwrite,
             };
             audit.start(
                 "restore",
@@ -3104,6 +3110,7 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
                     "snapshot": request.snapshot,
                     "target": request.target,
                     "path": request.path,
+                    "overwrite": request.overwrite,
                 }),
             )?;
             let report = audit.done(

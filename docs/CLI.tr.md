@@ -61,7 +61,7 @@ Google Drive, OneDrive, Backblaze B2, Dropbox ve rclone'un ulaştığı diğer h
 | `apeiron log [<ref>] [--grep <metin>]` | Bir ref'in snapshot'larını en yeniden başlayarak listeler; `--grep`, mesajı, yazarı, makinesi ya da üst verisi metni büyük-küçük harf ayırmadan içerenleri bırakır | Tamamlandı |
 | `apeiron ls <snapshot> [<path>]` | Bir snapshot'taki dosya ve klasörleri listeler | Tamamlandı |
 | `apeiron diff <snapshot> <snapshot> [--text]` | İki snapshot arasında eklenen, silinen ve değişen dosyaları listeler; `--text` bir eklentinin işlediği dosyaların değişen satırlarını da gösterir ([TEXT.tr.md](TEXT.tr.md)) | Tamamlandı |
-| `apeiron restore <snapshot> <target> [--path <path>]` | Bir snapshot'ı (ya da içindeki bir yolu) yeni ya da boş bir klasöre yazar | Tamamlandı |
+| `apeiron restore <snapshot> <target> [--path <path>] [--overwrite]` | Bir snapshot'ı (ya da içindeki bir yolu) yeni ya da boş bir klasöre yazar; `--overwrite` ile herhangi bir klasöre yazar: snapshot'taki dosyalar aynı yoldakilerin yerini alır (her biri eskisinin yanına yazılıp üzerine taşınır), diğer dosyalar kalır, türü farklı bir yol (snapshot'ta dosya olan yerde bir klasör gibi) uyarıyla olduğu gibi bırakılır | Tamamlandı |
 | `apeiron export <snapshot> <file> [--format <format>] [--path <path>] [--split <size>]` | Bir snapshot'ı (ya da içindeki bir yolu) yeni bir `.tar`, `.zip` ya da `.7z` dosyasına yazar; `--format` verilmezse biçimi dosya uzantısı belirler `--split` onu ardından bu boyutta `<file>.001`, `<file>.002` … parçalarına böler; sınırı olan bir disk ya da hizmet içindir, kısa süre ikisinin yerini ister, parçaları sırayla birleştirmek dosyayı geri verir (Linux ve macOS'ta `cat file.0* > file`, Windows'ta `copy /b`) | Tamamlandı |
 | `apeiron import <file> [--ref <name>] [--format tar\|tar.gz\|zip\|7z] [--message <metin>]` | Bir `.tar`, `.tar.gz`, `.tgz`, `.zip` ya da `.7z` arşivini ya da bir içe aktarıcı eklentinin okuduğu başka bir biçimi bir ref'in (varsayılan `main`) yeni snapshot'ı olarak saklar, bölüm 4.2 | Tamamlandı |
 | `apeiron plugin search [<text>] [--store <url>]`, `apeiron plugin install <name> [--store <url>]`, `apeiron plugin index <file.wasm>...` | Bir mağazanın eklentilerini listeler, birini SHA-256'sını mağazanın indeksine göre denetledikten sonra kurar ya da bir indeks yazdırır ([PLUGIN.tr.md](PLUGIN.tr.md) §6) | Tamamlandı |
@@ -246,6 +246,6 @@ apeiron verify
 | Soru | Öneri |
 | --- | --- |
 | `backup` için varsayılan ref | `main`; birden fazla klasör için `--ref backup/<name>` |
-| `restore` boş olmayan bir klasöre yazabilir mi? | Aşama 1'de hayır; ileride bir `--overwrite` seçeneği buna izin verebilir |
+| `restore` boş olmayan bir klasöre yazabilir mi? | Karar verildi: yalnızca `--overwrite` ile; bu seçenek snapshot'ta olmayan hiçbir dosyayı silmez |
 | `export` RAR dosyası yazabilir mi? | Hayır. RAR arşivlerini yalnızca RARLAB'in kendi yazılımı oluşturabilir; açık bir uygulaması yoktur ve ücretsiz unRAR kodu arşiv oluşturmak için kullanılamaz. İçe aktarma için RAR dosyalarını okumak ileride eklenebilir |
 | Aynı depoda eşzamanlı komutlar | Karar verildi: komutlar yan yana çalışabilir; `gc` yalnızca tek başına çalışır, aksi hâlde "kilitli" hatasıyla durur ([FORMAT.tr.md](FORMAT.tr.md) §12) |

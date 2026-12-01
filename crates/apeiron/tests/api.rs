@@ -107,6 +107,7 @@ fn backup_log_list_diff_restore_verify() {
             snapshot: "main~1".into(),
             target: target.clone(),
             path: Default::default(),
+            overwrite: false,
         })
         .unwrap();
     let report = job.wait().unwrap();
@@ -200,6 +201,7 @@ fn progress_reaches_done_and_errors_are_typed() {
             snapshot: "main".into(),
             target: s.root.join("src"),
             path: Default::default(),
+            overwrite: false,
         })
         .unwrap()
         .wait()
@@ -308,6 +310,7 @@ fn encrypted_repository_round_trip() {
             snapshot: "main".into(),
             target: target.clone(),
             path: Default::default(),
+            overwrite: false,
         })
         .unwrap();
     job.wait().unwrap();

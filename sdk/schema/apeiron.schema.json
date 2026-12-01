@@ -2995,6 +2995,11 @@
     },
     "RestoreRequest": {
       "properties": {
+        "overwrite": {
+          "default": false,
+          "description": "Lets `target` hold files already: the snapshot's files replace those\nat the same paths, and the others stay.",
+          "type": "boolean"
+        },
         "path": {
           "$ref": "#/$defs/Name",
           "default": "",
@@ -3005,7 +3010,7 @@
           "type": "string"
         },
         "target": {
-          "description": "A new or empty folder.",
+          "description": "A new or empty folder, or any folder with `overwrite`.",
           "type": "string"
         }
       },
