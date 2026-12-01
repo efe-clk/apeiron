@@ -158,6 +158,10 @@ enum Command {
     Mount {
         /// An empty folder
         mountpoint: PathBuf,
+        /// Mount this remote, a folder or URL, without a copy of it: only
+        /// its index and refs are kept, and files are read from it
+        #[arg(long, value_name = "URL")]
+        remote: Option<String>,
     },
     /// List the files and folders inside a snapshot
     Ls {
@@ -4700,7 +4704,9 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
             })
         }
         Command::Dotfiles { command } => run_dotfiles(out, cli.repo, password_file, command),
-        Command::Mount { mountpoint } => run_mount(cli.repo, password_file, &mountpoint),
+        Command::Mount { mountpoint, remote } => {
+            run_mount(cli.repo, password_file, remote, &mountpoint)
+        }
         Command::Checkpoint { command } => run_checkpoint(out, cli.repo, password_file, command),
         Command::Mcp { write } => {
             let repo = agents::repository(cli.repo, password_file)?;
@@ -5306,9 +5312,13 @@ fn run_checkpoint(
 fn run_mount(
     repo: Option<PathBuf>,
     password_file: Option<&Path>,
+    remote: Option<String>,
     mountpoint: &Path,
 ) -> Result<u8, Failure> {
-    let repo = open(repo, password_file)?;
+    let repo = match remote {
+        Some(url) => open_remote(url, password_file)?,
+        None => open(repo, password_file)?,
+    };
     let mounted = apeiron_mount::mount(repo, mountpoint).map_err(|e| {
         Failure::Usage(format!(
             "cannot mount at {}: {e}; the fuse3 package gives fusermount3",
@@ -5333,10 +5343,47 @@ fn run_mount(
     Ok(0)
 }
 
+/// A remote opened in place for `mount --remote` (MOUNT.md §2.1), with its
+/// cache in the user's cache folder, one per address.
+#[cfg(target_os = "linux")]
+fn open_remote(url: String, password_file: Option<&Path>) -> Result<Repository, Failure> {
+    let cache = dirs::cache_dir()
+        .ok_or_else(|| Failure::Usage("no cache folder".to_owned()))?
+        .join("apeiron")
+        .join("remotes");
+    let name: String = url
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(120)
+        .collect();
+    std::fs::create_dir_all(&cache)
+        .map_err(|e| Failure::Usage(format!("{}: {e}", cache.display())))?;
+    let mut request = apeiron::OpenRemoteRequest {
+        url,
+        cache: cache.join(name),
+        secret: password_file.map(read_password_file).transpose()?,
+        rate: None,
+    };
+    match Repository::open_remote(request.clone()) {
+        Err(e) if e.kind == ErrorKind::Key && request.secret.is_none() => {
+            request.secret = Some(prompt("Password or recovery key: ")?);
+            Ok(Repository::open_remote(request)?)
+        }
+        result => Ok(result?),
+    }
+}
+
 #[cfg(not(target_os = "linux"))]
 fn run_mount(
     _repo: Option<PathBuf>,
     _password_file: Option<&Path>,
+    _remote: Option<String>,
     _mountpoint: &Path,
 ) -> Result<u8, Failure> {
     Err(Error::new(

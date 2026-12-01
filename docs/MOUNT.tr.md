@@ -30,6 +30,10 @@ Mounted at /home/user/backups; press Ctrl+C or unmount it to stop
 
 `apeiron/` ve `folder/` altındaki ref'ler Apeiron'un kendisine aittir ve gösterilmez. Depo bağlıyken oluşturulan ya da taşınan bir ref bir saniye içinde görünür. Her şey salt okunurdur: yazmak, yeniden adlandırmak ve silmek "salt okunur dosya sistemi" ile başarısız olur ve izin bitleri yazma bitleri olmadan gösterilir. Dosyalar ve klasörler onlara bakan kişiye aittir; çünkü yedek anında kaydedilen sahipler bu bilgisayarda olmayabilir.
 
+### 2.1 Kopyası olmayan bir uzak depo
+
+`apeiron mount <folder> --remote <url>`, bir uzak depoyu (bir klasör ya da bir uzak deponun aldığı herhangi bir URL, CLI.tr.md §2.2) onun kopyası olmayan bir bilgisayara bağlar; örneğin ev sunucusundaki yedeklere bakan bir dizüstü. Yalnızca uzak deponun config'i, anahtar dosyaları, indeksi ve ref'leri kullanıcının önbellek klasöründe (Linux'ta `~/.cache/apeiron/remotes/`) tutulur; her dosyanın içeriği açıldığında nesne nesne uzak depodan okunur; uzak depoya hiçbir şey yazılmaz. Okunan her nesne, her nesne gibi kimliğine göre denetlenir; şifreli bir uzak depo parolasını sorar. Bir sonraki bağlama önbelleği uzak deponun ref'lerine göre günceller; başka bir deponun önbelleği yeniden yapılır.
+
 ## 3. Nasıl çalışır
 
 Bağlama yalnızca herkese açık API'yi kullanır ([API.tr.md](API.tr.md)): ref'ler, her ref'in geçmişi ve her klasörün listesi `refs`, `log` ve `list`'ten gelir; bir dosya `FileReader::read_at` ile herhangi bir konumdan okunur, böylece büyük bir dosyanın ortasından birkaç bayt okuyan bir program yalnızca gereken chunk'ları getirir. Her chunk, geri yüklemede olduğu gibi okunurken kimliğine karşı denetlenir. Bir snapshot asla değişmez; bu yüzden listeleri depo bağlı kaldıkça tutulur ve sistem sayfalarını bir saat tutabilir; ref klasörleri bir saniye sonra yeniden okunur.
@@ -49,14 +53,15 @@ Bağlama yalnızca herkese açık API'yi kullanır ([API.tr.md](API.tr.md)): ref
 | macFUSE'un kurulu olduğu yerde derlenen macOS | Daha sonra |
 | Projected File System ya da WinFsp ile Windows | Daha sonra; o zamana kadar `apeiron restore` ve masaüstü arayüzünün Göz at sayfası |
 | Bağlı bir snapshot'a yazmak | Planlanmadı: snapshot'lar asla değişmez; bunun yerine bir klasörü yedekleyin |
-| Yerel depo olmadan bir uzak depoyu bağlamak | Daha sonra; önce onu clone ya da pull edin |
+| Bir eklenti uzak deposunu indeksi olmadan bağlamak | Planlanmadı: her uzak depo indeksini tutar (FORMAT.tr.md §15) |
 
 ## 6. Crate'ler ve kütüphaneler
 
 | Crate | Görev | Durum |
 | --- | --- | --- |
 | `apeiron-mount` | Bağlamanın klasörleri ve FUSE dosya sistemi | Tamamlandı |
-| `apeiron-cli` | `apeiron mount` | Tamamlandı |
+| `apeiron-core`, `apeiron` | Yerinde açılan uzak depo: önbellek ve uzak depodan okunan nesneler (§2.1) | Tamamlandı |
+| `apeiron-cli` | `apeiron mount`, `mount --remote` | Tamamlandı |
 
 | İhtiyaç | Kütüphane | Gerekçe |
 | --- | --- | --- |

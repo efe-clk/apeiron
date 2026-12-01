@@ -82,9 +82,9 @@ pub use saved::{
 };
 pub use types::{
     AddedKey, CloneReport, CloneRequest, ClonedRef, DeleteRefRequest, DiffRequest, ExportRequest,
-    GitRequest, ListRequest, LogPage, LogRequest, MirrorReport, MirroredRef, RefInfo,
-    RemoteRequest, RepoInfo, RestoreRequest, RestoreTestRequest, SnapshotInfo, SyncRequest,
-    TransferRequest,
+    GitRequest, ListRequest, LogPage, LogRequest, MirrorReport, MirroredRef, OpenRemoteRequest,
+    RefInfo, RemoteRequest, RepoInfo, RestoreRequest, RestoreTestRequest, SnapshotInfo,
+    SyncRequest, TransferRequest,
 };
 pub use types::{
     CreateRefRequest, DuplicatesRequest, MergeRequest, RemoteGcRequest, SearchRequest,

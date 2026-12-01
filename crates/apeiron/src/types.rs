@@ -323,6 +323,22 @@ pub struct MirroredRef {
     pub conflict: Option<Error>,
 }
 
+/// A remote to read in place, without a copy of its own (MOUNT.md §2.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OpenRemoteRequest {
+    /// A folder path or a URL, as for a remote.
+    pub url: String,
+    /// A folder for its config, keys, index and refs; made when missing,
+    /// and made again when it held another repository.
+    pub cache: PathBuf,
+    /// The password or recovery key of an encrypted copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    /// The most bytes per second read from the remote, on average.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<u64>,
+}
+
 /// Where to clone a remote copy from and to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CloneRequest {

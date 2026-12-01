@@ -59,6 +59,19 @@ pub struct Repository {
     /// Index and pack files that failed verification while loading.
     damaged: Vec<PathBuf>,
     refs: RefStore,
+    /// The remote this copy reads objects from when their pack is not
+    /// here: a cache of a remote opened in place (MOUNT.md §2.1).
+    remote: Option<RemoteSource>,
+}
+
+/// A remote that objects are read from, shared by reopened handles.
+#[derive(Clone)]
+pub(crate) struct RemoteSource(std::sync::Arc<std::sync::Mutex<Box<dyn crate::remote::Store>>>);
+
+impl std::fmt::Debug for RemoteSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RemoteSource")
+    }
 }
 
 impl Repository {
@@ -132,10 +145,17 @@ impl Repository {
     /// Opens the same repository again, with the keys this one was opened
     /// with, and loads its index from disk.
     pub fn reopen(&self) -> Result<Self> {
-        Repository::open_with(
+        let mut repo = Repository::open_with(
             &self.root,
             Unlock::Keys(self.keys.clone(), self.key_id.clone()),
-        )
+        )?;
+        repo.remote = self.remote.clone();
+        Ok(repo)
+    }
+
+    /// Whether this is a cache that reads objects from a remote.
+    pub fn reads_remote(&self) -> bool {
+        self.remote.is_some()
     }
 
     fn open_with(path: &Path, unlock: Unlock<'_>) -> Result<Self> {
@@ -181,6 +201,7 @@ impl Repository {
             unindexed: Vec::new(),
             damaged: Vec::new(),
             refs: RefStore::new(path.join(REFS), path.join(LOGS), path.join(TMP)),
+            remote: None,
         };
         repo.load_index()?;
         repo.clean_tmp();
@@ -385,6 +406,20 @@ impl Repository {
     pub fn read_object(&self, id: &ObjectId) -> Result<(ObjectType, Vec<u8>)> {
         let location = self.index.get(id).ok_or(Error::ObjectNotFound(*id))?;
         let path = pack::pack_path(&self.dir(PACKS), &location.pack);
+        if let Some(remote) = &self.remote
+            && !path.exists()
+        {
+            // Only this object's bytes are read; they are checked as any.
+            let name = transfer::pack_file(&location.pack);
+            let entry = &location.entry;
+            let store = remote
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let stored = store.read_range(&name, entry.offset, u64::from(entry.stored_len))?;
+            let data = pack::decode_stored(&store.location(&name), entry, &self.keys, &stored)?;
+            return Ok((entry.ty, data));
+        }
         let data = pack::read_object(&path, &location.entry, &self.keys)?;
         Ok((location.entry.ty, data))
     }

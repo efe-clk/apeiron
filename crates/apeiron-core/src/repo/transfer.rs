@@ -129,6 +129,100 @@ impl Repository {
         Ok((repo, reports))
     }
 
+    /// Opens a remote in place, for reading (MOUNT.md §2.1): its config,
+    /// keys, index files and refs are copied into the cache folder `path`,
+    /// and each object is read from the remote when it is needed, never
+    /// whole packs. A cache of another repository at `path` is replaced.
+    pub fn open_remote_cache(
+        store: Box<dyn Store>,
+        path: &Path,
+        secret: Option<&str>,
+    ) -> Result<Repository> {
+        super::remote_gc::check_gc_lock(&*store)?;
+        let bytes = store
+            .read(CONFIG)?
+            .ok_or_else(|| Error::InvalidRepository {
+                path: store.location(""),
+                reason: "no config file".to_owned(),
+            })?;
+        let config_path = store.location(CONFIG);
+        let text = String::from_utf8(bytes.clone()).map_err(|_| Error::InvalidRepository {
+            path: config_path.clone(),
+            reason: "config is not UTF-8".to_owned(),
+        })?;
+        let config = Config::from_toml(&config_path, &text)?;
+        let encrypted = config.id_key.is_none();
+        if encrypted && secret.is_none() {
+            return Err(Error::KeyRequired(store.location("")));
+        }
+        // A cache holds nothing of its own, so one of another repository
+        // is simply made again.
+        if fs::read(path.join(CONFIG)).ok().as_deref() != Some(bytes.as_slice()) && path.exists() {
+            fs::remove_dir_all(path).at(path)?;
+        }
+        let unlock = if path.exists() {
+            let keys_dir = path.join(KEYS);
+            for name in store.list(KEYS)? {
+                if name.ends_with(".key")
+                    && !keys_dir.join(&name).exists()
+                    && let Some(key) = store.read(&format!("{KEYS}/{name}"))?
+                {
+                    fsutil::write_durable_new(&path.join(TMP), &keys_dir.join(&name), &key)?;
+                }
+            }
+            match secret {
+                Some(secret) if encrypted => Unlock::Secret(secret),
+                _ => Unlock::None,
+            }
+        } else {
+            create_layout(path, encrypted)?;
+            prepare_clone(&*store, path, &config, &bytes, secret)?
+        };
+        // The index files of the remote, as they are, and none it removed.
+        let index_dir = path.join(INDEX);
+        let theirs: Vec<String> = store
+            .list(INDEX)?
+            .into_iter()
+            .filter(|n| n.ends_with(".idx"))
+            .collect();
+        for name in &theirs {
+            let local = index_dir.join(name);
+            if !local.exists()
+                && let Some(data) = store.read(&format!("{INDEX}/{name}"))?
+            {
+                fsutil::write_durable_new(&path.join(TMP), &local, &data)?;
+            }
+        }
+        for entry in fs::read_dir(&index_dir).at(&index_dir)? {
+            let entry = entry.at(&index_dir)?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !theirs.contains(&name) {
+                fs::remove_file(entry.path()).at(&entry.path())?;
+            }
+        }
+        let mut repo = Repository::open_with(path, unlock)?;
+        // The refs of the remote, as they are now.
+        let names = store.list_refs()?;
+        for name in repo.list_refs()? {
+            if !names.contains(&name.0) {
+                repo.refs.update(&name.0, Some(name.1), None)?;
+            }
+        }
+        for name in names {
+            let Some(id) = store.read_ref(&name)? else {
+                continue;
+            };
+            let current = repo.read_ref(&name)?;
+            if current != Some(id) {
+                repo.refs.update(&name, current, Some(id))?;
+            }
+        }
+        repo.remote = Some(super::RemoteSource(std::sync::Arc::new(
+            std::sync::Mutex::new(store),
+        )));
+        Ok(repo)
+    }
+
     /// Whether the snapshot `ancestor` is `id` or reachable from it through
     /// parents.
     pub fn is_ancestor(&self, ancestor: ObjectId, id: ObjectId) -> Result<bool> {

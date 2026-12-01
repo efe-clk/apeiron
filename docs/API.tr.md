@@ -151,6 +151,7 @@ flowchart TB
 | `Repository::init_encrypted(path, password)` | Boş, şifreli bir depo oluşturur ([FORMAT.tr.md](FORMAT.tr.md) §14), açar ve kurtarma anahtarını döndürür; bu anahtar hiçbir yerde saklanmaz ve kullanıcıya bir kez gösterilir |
 | `Repository::open(path)` | Var olan bir depoyu açar; şifreli bir depoda `Key` hatası verir |
 | `Repository::unlock(path, secret)` | Bir depoyu bir parola ya da kurtarma anahtarıyla açar |
+| `Repository::open_remote(request)` | Bir uzak depoyu okumak için yerinde açar: config'i, anahtarları, indeksi ve ref'leri isteğin adlandırdığı önbellek klasörüne gider, dosya içerikleri gerektiğinde uzak depodan okunur ([MOUNT.tr.md](MOUNT.tr.md) §2.1); şifreli bir uzak deponun parolası istekle verilir |
 | `Repository::clone_from(request)` | Uzun: yeni ya da boş bir klasörde, bir uzak kopyadan yeni bir depo oluşturur (URL `add_remote`'taki gibi), her ref'i pull eder ve uzak depoyu `origin` olarak ekler ([FORMAT.tr.md](FORMAT.tr.md) §15.6); şifreli bir kopyanın parolası istekle verilir. `CloneReport` döndürür: her ref için bir `TransferReport` |
 | `repo.info()` | Yolu, format sürümünü, chunk bölme ayarlarını, deponun şifreli olup olmadığını ve açılırken bozuk bulunan dosyaları döndürür |
 

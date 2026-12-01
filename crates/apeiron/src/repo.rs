@@ -14,8 +14,8 @@ use crate::report::{ComplianceReport, ReportRequest};
 use crate::spec;
 use crate::types::{
     AddedKey, CloneReport, CloneRequest, ClonedRef, DeleteRefRequest, DiffRequest, ExportRequest,
-    GitRequest, ListRequest, LogPage, LogRequest, RefInfo, RepoInfo, RestoreRequest,
-    RestoreTestRequest, SnapshotInfo, SyncRequest, TransferRequest,
+    GitRequest, ListRequest, LogPage, LogRequest, OpenRemoteRequest, RefInfo, RepoInfo,
+    RestoreRequest, RestoreTestRequest, SnapshotInfo, SyncRequest, TransferRequest,
 };
 use crate::types::{
     CreateRefRequest, DuplicatesRequest, MergeRequest, MirrorReport, MirroredRef, RemoteGcRequest,
@@ -166,6 +166,22 @@ impl Repository {
                     .collect(),
             })
         })
+    }
+
+    /// Opens a remote in place, for reading (MOUNT.md §2.1): its config,
+    /// keys, index and refs are copied into `request.cache`, and file
+    /// contents are read from the remote object by object when they are
+    /// needed. Meant for looking and restoring, as `apeiron mount` does.
+    pub fn open_remote(request: OpenRemoteRequest) -> Result<Self> {
+        let url = absolute_url(&request.url)?;
+        let remote = Remote {
+            name: ORIGIN.to_owned(),
+            url,
+        };
+        let store = open_store(&remote, None, request.rate)?;
+        let core =
+            core::Repository::open_remote_cache(store, &request.cache, request.secret.as_deref())?;
+        Ok(Repository::wrap(&request.cache, core))
     }
 
     /// What this copy shows another device, whose certificate has

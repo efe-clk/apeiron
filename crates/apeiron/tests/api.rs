@@ -929,3 +929,94 @@ fn a_file_is_read_from_any_offset() {
         assert_eq!(&buf[..n], &data[offset..end]);
     }
 }
+
+/// A remote is read in place: its cache holds no pack, files come from the
+/// remote, and a later backup there shows at the next opening (MOUNT.md
+/// §2.1).
+#[test]
+fn a_remote_is_read_without_a_copy() {
+    use apeiron::OpenRemoteRequest;
+    let s = setup();
+    backup(&s, "first");
+    let cache = s.root.join("cache");
+    let request = OpenRemoteRequest {
+        url: s.root.join("repo").to_string_lossy().into_owned(),
+        cache: cache.clone(),
+        secret: None,
+        rate: None,
+    };
+    let remote = Repository::open_remote(request.clone()).unwrap();
+    assert_eq!(
+        remote.resolve("main").unwrap(),
+        s.repo.resolve("main").unwrap()
+    );
+    let mut data = Vec::new();
+    remote
+        .read_file(
+            &ListRequest {
+                snapshot: "main".to_owned(),
+                path: "sub/b.txt".into(),
+            },
+            &mut data,
+        )
+        .unwrap();
+    assert_eq!(data, b"second");
+    let packs = walk(&cache.join("packs"));
+    assert!(packs.is_empty(), "no pack is copied: {packs:?}");
+
+    fs::write(s.root.join("src/a.txt"), b"later").unwrap();
+    backup(&s, "second");
+    let again = Repository::open_remote(request).unwrap();
+    assert_eq!(
+        again.resolve("main").unwrap(),
+        s.repo.resolve("main").unwrap()
+    );
+    assert_eq!(
+        again
+            .log(&LogRequest {
+                start: "main".to_owned(),
+                limit: 10,
+                grep: None,
+            })
+            .unwrap()
+            .snapshots
+            .len(),
+        2
+    );
+
+    // Another repository at the same cache replaces it.
+    let other = Repository::init(s.root.join("other")).unwrap();
+    other
+        .backup(BackupRequest::new(s.root.join("src/sub"), "elsewhere"))
+        .unwrap()
+        .wait()
+        .unwrap();
+    let replaced = Repository::open_remote(OpenRemoteRequest {
+        url: s.root.join("other").to_string_lossy().into_owned(),
+        cache: cache.clone(),
+        secret: None,
+        rate: None,
+    })
+    .unwrap();
+    let refs: Vec<String> = replaced
+        .refs()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(refs, ["elsewhere"]);
+}
+
+/// The files under a folder, at any depth.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}

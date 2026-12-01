@@ -265,7 +265,7 @@ pub(crate) fn write_remotes(tmp_dir: &Path, path: &Path, remotes: &[Remote]) -> 
 
 /// The operations every kind of remote offers (FORMAT.md §15.2). Paths are
 /// relative to the repository root and separated by `/`.
-pub trait Store {
+pub trait Store: Send {
     /// Where `path` is, for messages.
     fn location(&self, path: &str) -> PathBuf;
 

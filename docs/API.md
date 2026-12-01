@@ -151,6 +151,7 @@ flowchart TB
 | `Repository::init_encrypted(path, password)` | Creates an empty encrypted repository ([FORMAT.md](FORMAT.md) §14), opens it and returns its recovery key, which is never stored and is shown to the user once |
 | `Repository::open(path)` | Opens an existing repository; an encrypted one fails with `Key` |
 | `Repository::unlock(path, secret)` | Opens a repository with a password or the recovery key |
+| `Repository::open_remote(request)` | Opens a remote in place, for reading: its config, keys, index and refs go into the cache folder the request names, and file contents are read from the remote when needed ([MOUNT.md](MOUNT.md) §2.1); the request carries the password of an encrypted remote |
 | `Repository::clone_from(request)` | Long: makes a new repository in a new or empty folder from a remote copy (URL as for `add_remote`), pulls every ref and adds the remote as `origin` ([FORMAT.md](FORMAT.md) §15.6); the request carries the password of an encrypted copy. Returns `CloneReport`: a `TransferReport` per ref |
 | `repo.info()` | Returns the path, format version, chunker settings, whether the repository is encrypted and files found damaged when opening |
 
