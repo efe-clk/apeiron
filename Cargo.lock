@@ -273,6 +273,7 @@ dependencies = [
 name = "apeiron-kms-rs"
 version = "0.14.0"
 dependencies = [
+ "aws-lc-rs",
  "blake3",
  "cryptoki",
  "data-encoding",
@@ -282,6 +283,7 @@ dependencies = [
  "reqwest",
  "serde_json",
  "sha2 0.11.0",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

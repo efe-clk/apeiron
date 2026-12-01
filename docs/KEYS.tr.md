@@ -28,11 +28,11 @@ Deponun kendi anahtarları (`id_key` ve `data_key`) bilgisayardan asla çıkmaz.
 
 ### 2.2 AWS KMS
 
-`aws-kms:<anahtar kimliği, ARN ya da takma ad>`. Kimlik bilgileri `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` ve `AWS_SESSION_TOKEN`'dan, bölge ARN'den ya da `AWS_REGION`'dan gelir; `AWS_ENDPOINT_URL_KMS` ya da `AWS_ENDPOINT_URL` başka bir uç noktayı adlandırır. Profiller, tek oturum açma ve örnek rolleri okunmaz: kimlik bilgileri değişkenlerle verilir, örneğin `aws configure export-credentials --format env` ile. LocalStack 4.9 ile denendi; CI her push'ta dener.
+`aws-kms:<anahtar kimliği, ARN ya da takma ad>`. Kimlik bilgileri, AWS'in kendi araçlarının bulduğu yerlerde, bu sırayla aranır: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` ve `AWS_SESSION_TOKEN`; `~/.aws/config` ve `~/.aws/credentials` içinde (ya da `AWS_CONFIG_FILE` ve `AWS_SHARED_CREDENTIALS_FILE`) `AWS_PROFILE`'ın adlandırdığı profil (yoksa `default`): anahtarları, `credential_process`'i, `aws sso login`'den sonra tek oturum açması ya da bir `source_profile`, `credential_source` veya `web_identity_token_file` ile STS üzerinden devralınan bir `role_arn`; EKS'teki gibi `AWS_WEB_IDENTITY_TOKEN_FILE` ve `AWS_ROLE_ARN` ile bir web kimliği; ECS'in konteyner kimlik bilgileri; ve `AWS_EC2_METADATA_DISABLED=true` değilse IMDSv2 üzerinden bir EC2 sunucusunun rolü. Bölge ARN'den, `AWS_REGION`'dan ya da profilden gelir; `AWS_ENDPOINT_URL_KMS` ya da `AWS_ENDPOINT_URL` başka bir uç noktayı, `AWS_ENDPOINT_URL_STS` ve `AWS_ENDPOINT_URL_SSO` da STS'in ve tek oturum açmanın uç noktalarını adlandırır. LocalStack 4.9 ile denendi; CI her push'ta dener.
 
 ### 2.3 Google Cloud KMS
 
-`gcp-kms:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`. Erişim belirteci `GOOGLE_OAUTH_ACCESS_TOKEN`'dan, yoksa `gcloud auth print-access-token`'dan gelir. Henüz denenmedi: Cloud KMS'in bir öykünücüsü yok.
+`gcp-kms:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`. Erişim belirteci bu sırayla gelir: `GOOGLE_OAUTH_ACCESS_TOKEN`; `GOOGLE_APPLICATION_CREDENTIALS`'ın adlandırdığı dosya, yani bir hizmet hesabının anahtarı (belirteç, anahtarıyla imzalanmış bir istekle alınır, RFC 7523) ya da bir kullanıcının oturumu; `gcloud auth application-default login`'in sakladığı oturum; metadata sunucusu üzerinden bir Compute Engine makinesinin hizmet hesabı; yoksa `gcloud auth print-access-token`. Henüz denenmedi: Cloud KMS'in bir öykünücüsü yok.
 
 ### 2.4 PKCS#11
 
@@ -49,8 +49,7 @@ Bir parça `<k>-<x>-<hex>-<check>` biçimindedir; sağlama, geri kalanın BLAKE3
 | Konu | Nerede |
 | --- | --- |
 | Veriyi yeni bir `data_key` ile yeniden şifrelemek | Planlanmadı: her pack'i yeniden yazardı; bunun yerine depoyu yenisine kopyalayın |
-| AWS profilleri, tek oturum açma ve örnek rolleri | Daha sonra; o zamana kadar kimlik bilgileri ortamdan geçer |
-| Google Cloud hizmet hesabı dosyaları | Daha sonra; o zamana kadar `gcloud` bir belirteç verir |
+| İş yükü kimlik federasyonu gibi başka türden Google kimlik bilgisi dosyaları | Daha sonra; o zamana kadar `gcloud` bir belirteç verir |
 | Google Cloud KMS'i denemek | İlk kullanıcısıyla |
 
 ## 5. Crate'ler

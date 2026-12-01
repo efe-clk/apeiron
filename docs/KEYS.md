@@ -28,11 +28,11 @@ The repository's own keys (`id_key` and `data_key`) never leave the computer. An
 
 ### 2.2 AWS KMS
 
-`aws-kms:<key id, ARN or alias>`. The credentials come from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, the region from the ARN or `AWS_REGION`; `AWS_ENDPOINT_URL_KMS` or `AWS_ENDPOINT_URL` names another endpoint. Profiles, single sign-on and instance roles are not read: their credentials are given through the variables, for example with `aws configure export-credentials --format env`. Tried with LocalStack 4.9; CI tries it on every push.
+`aws-kms:<key id, ARN or alias>`. The credentials are found where AWS's own tools find them, in this order: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`; the profile `AWS_PROFILE` names (`default` otherwise) in `~/.aws/config` and `~/.aws/credentials` (or `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`), with its keys, its `credential_process`, its single sign-on after `aws sso login`, or a `role_arn` assumed through STS from a `source_profile`, a `credential_source` or a `web_identity_token_file`; a web identity from `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`, as on EKS; the container credentials of ECS; and the role of an EC2 instance through IMDSv2, unless `AWS_EC2_METADATA_DISABLED=true`. The region comes from the ARN, `AWS_REGION` or the profile; `AWS_ENDPOINT_URL_KMS` or `AWS_ENDPOINT_URL` names another endpoint, and `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL_SSO` those of STS and single sign-on. Tried with LocalStack 4.9; CI tries it on every push.
 
 ### 2.3 Google Cloud KMS
 
-`gcp-kms:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`. The access token comes from `GOOGLE_OAUTH_ACCESS_TOKEN`, or else from `gcloud auth print-access-token`. Not tried yet: there is no emulator of Cloud KMS.
+`gcp-kms:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`. The access token comes, in this order, from `GOOGLE_OAUTH_ACCESS_TOKEN`; the file `GOOGLE_APPLICATION_CREDENTIALS` names, a service account's key (a token is asked for with a request signed by its key, RFC 7523) or a user's sign-in; the sign-in `gcloud auth application-default login` keeps; the service account of a Compute Engine machine, through its metadata server; or else `gcloud auth print-access-token`. Not tried yet: there is no emulator of Cloud KMS.
 
 ### 2.4 PKCS#11
 
@@ -49,8 +49,7 @@ A share reads `<k>-<x>-<hex>-<check>`; the check is part of a BLAKE3 hash of the
 | Item | Where |
 | --- | --- |
 | Encrypting the data again with a new `data_key` | Not planned: it would rewrite every pack; copy the repository into a new one instead |
-| AWS profiles, single sign-on and instance roles | Later; their credentials go through the environment meanwhile |
-| Google Cloud service account files | Later; `gcloud` gives a token meanwhile |
+| Other kinds of Google credentials files, such as workload identity federation | Later; `gcloud` gives a token meanwhile |
 | Trying Google Cloud KMS | With its first user |
 
 ## 5. Crates

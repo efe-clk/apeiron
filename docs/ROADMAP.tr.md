@@ -158,7 +158,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 2 | Saklama sayfasında yasal saklama kilitleri ([ARCHIVE.tr.md](ARCHIVE.tr.md) §6) | Tamamlandı |
 | 3 | RAR arşivlerini içe aktarma ([CLI.tr.md](CLI.tr.md) §4.2) | Tamamlandı |
 | 4 | Daha çok olayın kancaları ([PLUGIN.tr.md](PLUGIN.tr.md) §7) | Tamamlandı: `import` ve `merge` |
-| 5 | AWS profilleri, tek oturum açma ve sunucu rolleri; Google Cloud servis hesabı dosyaları ([KEYS.tr.md](KEYS.tr.md) §4) | Bekliyor |
+| 5 | AWS profilleri, tek oturum açma ve sunucu rolleri; Google Cloud servis hesabı dosyaları ([KEYS.tr.md](KEYS.tr.md) §4) | Tamamlandı |
 | 6 | SAML ile tek oturum kapatma ([IDENTITY.tr.md](IDENTITY.tr.md) §7) | Bekliyor |
 | 7 | Zorunlu onaylar ve tek satıra yorum ([REVIEW.tr.md](REVIEW.tr.md) §5) | Bekliyor |
 | 8 | İş içindeki adımlar ve çağırandan gelen iz bağlamı ([DAEMON.tr.md](DAEMON.tr.md) §10) | Bekliyor |

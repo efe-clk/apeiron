@@ -1,8 +1,8 @@
 //! AWS Key Management Service (KEYS.md §2.2), signed with Signature
 //! Version 4. The key is a key id, an ARN or an alias; the credentials come
-//! from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
-//! `AWS_SESSION_TOKEN`, the region from the ARN or `AWS_REGION`, and
-//! `AWS_ENDPOINT_URL_KMS` or `AWS_ENDPOINT_URL` names another endpoint.
+//! from where AWS's own tools find them ([`crate::aws_creds`]), the region
+//! from the ARN, `AWS_REGION` or the profile, and `AWS_ENDPOINT_URL_KMS` or
+//! `AWS_ENDPOINT_URL` names another endpoint.
 
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
@@ -23,7 +23,14 @@ fn hmac(key: &[u8], data: &str) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-fn region(key: &str) -> Result<String> {
+/// Credentials to sign with.
+pub(crate) struct Creds {
+    pub(crate) access: String,
+    pub(crate) secret: String,
+    pub(crate) token: Option<String>,
+}
+
+fn region(key: &str, profile: Option<String>) -> Result<String> {
     if let Some(rest) = key.strip_prefix("arn:")
         && let Some(r) = rest.split(':').nth(2).filter(|r| !r.is_empty())
     {
@@ -31,37 +38,29 @@ fn region(key: &str) -> Result<String> {
     }
     env("AWS_REGION")
         .or_else(|| env("AWS_DEFAULT_REGION"))
+        .or(profile)
         .ok_or_else(|| service(NAME, "name the region in AWS_REGION or use a key ARN"))
 }
 
-/// Calls the KMS operation `target`, such as `Encrypt`.
-fn call(key: &str, target: &str, body: &Value) -> Result<Value> {
-    let region = region(key)?;
-    let access =
-        env("AWS_ACCESS_KEY_ID").ok_or_else(|| service(NAME, "AWS_ACCESS_KEY_ID is not set"))?;
-    let secret = env("AWS_SECRET_ACCESS_KEY")
-        .ok_or_else(|| service(NAME, "AWS_SECRET_ACCESS_KEY is not set"))?;
-    let endpoint = env("AWS_ENDPOINT_URL_KMS")
-        .or_else(|| env("AWS_ENDPOINT_URL"))
-        .unwrap_or_else(|| format!("https://kms.{region}.amazonaws.com"));
-    let endpoint = endpoint.trim_end_matches('/').to_owned();
-    let host = endpoint
-        .split_once("://")
-        .map_or(endpoint.as_str(), |(_, h)| h)
-        .to_owned();
-    let now = jiff::Timestamp::now();
+/// Signs a POST to `/` of `host` with Signature Version 4: the headers to
+/// send, `host` left out as the client sets it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sign(
+    creds: &Creds,
+    method: &str,
+    host: &str,
+    mut headers: Vec<(&'static str, String)>,
+    payload: &str,
+    region: &str,
+    service_name: &str,
+    now: jiff::Timestamp,
+) -> Vec<(&'static str, String)> {
     let amz_date = now.strftime("%Y%m%dT%H%M%SZ").to_string();
     let date = &amz_date[..8];
-    let payload = body.to_string();
-    let target = format!("TrentService.{target}");
-    let mut headers: Vec<(&str, String)> = vec![
-        ("content-type", "application/x-amz-json-1.1".to_owned()),
-        ("host", host),
-        ("x-amz-date", amz_date.clone()),
-        ("x-amz-target", target),
-    ];
-    if let Some(token) = env("AWS_SESSION_TOKEN") {
-        headers.push(("x-amz-security-token", token));
+    headers.push(("host", host.to_owned()));
+    headers.push(("x-amz-date", amz_date.clone()));
+    if let Some(token) = &creds.token {
+        headers.push(("x-amz-security-token", token.clone()));
     }
     headers.sort_by(|a, b| a.0.cmp(b.0));
     let canonical_headers: String = headers
@@ -71,25 +70,55 @@ fn call(key: &str, target: &str, body: &Value) -> Result<Value> {
     let signed: Vec<&str> = headers.iter().map(|(k, _)| *k).collect();
     let signed = signed.join(";");
     let canonical = format!(
-        "POST\n/\n\n{canonical_headers}\n{signed}\n{}",
+        "{method}\n/\n\n{canonical_headers}\n{signed}\n{}",
         hex(&Sha256::digest(payload.as_bytes()))
     );
-    let scope = format!("{date}/{region}/kms/aws4_request");
+    let scope = format!("{date}/{region}/{service_name}/aws4_request");
     let to_sign = format!(
         "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
         hex(&Sha256::digest(canonical.as_bytes()))
     );
-    let k_date = hmac(format!("AWS4{secret}").as_bytes(), date);
-    let k_region = hmac(&k_date, &region);
-    let k_service = hmac(&k_region, "kms");
+    let k_date = hmac(format!("AWS4{}", creds.secret).as_bytes(), date);
+    let k_region = hmac(&k_date, region);
+    let k_service = hmac(&k_region, service_name);
     let k_signing = hmac(&k_service, "aws4_request");
     let signature = hex(&hmac(&k_signing, &to_sign));
     headers.push((
         "authorization",
-        format!("AWS4-HMAC-SHA256 Credential={access}/{scope}, SignedHeaders={signed}, Signature={signature}"),
+        format!(
+            "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={signature}",
+            creds.access
+        ),
     ));
-    // `host` is set by the client from the address.
     headers.retain(|(k, _)| *k != "host");
+    headers
+}
+
+/// Calls the KMS operation `target`, such as `Encrypt`.
+fn call(key: &str, target: &str, body: &Value) -> Result<Value> {
+    let (creds, profile_region) = crate::aws_creds::resolve(&env)?;
+    let region = region(key, profile_region)?;
+    let endpoint = env("AWS_ENDPOINT_URL_KMS")
+        .or_else(|| env("AWS_ENDPOINT_URL"))
+        .unwrap_or_else(|| format!("https://kms.{region}.amazonaws.com"));
+    let endpoint = endpoint.trim_end_matches('/').to_owned();
+    let host = endpoint
+        .split_once("://")
+        .map_or(endpoint.as_str(), |(_, h)| h)
+        .to_owned();
+    let headers = sign(
+        &creds,
+        "POST",
+        &host,
+        vec![
+            ("content-type", "application/x-amz-json-1.1".to_owned()),
+            ("x-amz-target", format!("TrentService.{target}")),
+        ],
+        &body.to_string(),
+        &region,
+        "kms",
+        jiff::Timestamp::now(),
+    );
     post(NAME, &format!("{endpoint}/"), &headers, body)
 }
 
@@ -134,7 +163,7 @@ mod tests {
             "f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d"
         );
         assert_eq!(
-            region("arn:aws:kms:eu-west-1:1:key/x").unwrap(),
+            region("arn:aws:kms:eu-west-1:1:key/x", None).unwrap(),
             "eu-west-1"
         );
     }

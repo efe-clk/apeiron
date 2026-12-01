@@ -7,6 +7,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod aws;
+mod aws_creds;
 mod gcp;
 mod pkcs11;
 pub mod shamir;
