@@ -20,6 +20,7 @@ apeiron backup --source docker:pgdata --pause
 | --- | --- | --- | --- | --- |
 | `postgres:<veritabanı ya da bağlantı>` | Düz bir SQL dökümü, `<veritabanı>.sql` | Veritabanının tek bir anlık görüntüsünü okuyan `pg_dump` | `PGPASSWORD`'den ya da `~/.pgpass`'ten parola; en az sunucu kadar yeni bir `pg_dump` | Evet, PostgreSQL 17 |
 | `mysql:<veritabanı>` | Düz bir SQL dökümü, `<veritabanı>.sql` | `--single-transaction` ile `mysqldump` ya da `mariadb-dump` | `~/.my.cnf`'ten ya da `MYSQL_PWD`'den parola | Hayır |
+| `mongodb:<veritabanı ya da bağlantı adresi>` | Her veritabanı için bir klasör, içinde her koleksiyon için sıkıştırılmamış bir BSON dosyası; veritabanı adlandırmayan bir bağlantı adresi hepsini döker | `mongodump`; her koleksiyon tek bir anda okunur | Bağlantı adresindeki kullanıcı ve parola; MongoDB Database Tools | Evet, MongoDB 8.0 |
 | `btrfs:<alt birim>` | Alt birimin yanında yapılan salt okunur bir anlık görüntü | `btrfs subvolume snapshot -r` | Bir alt birim; anlık görüntüyü silmek root ister, yoksa yazılabilir yapılıp sahibince silinir | Evet |
 | `zfs:<veri kümesi>` | `.zfs/snapshot` üzerinden okunan anlık görüntü | `zfs snapshot`, `zfs destroy` | Veri kümesinde haklar (`zfs allow`) ya da root | Hayır |
 | `lvm:<grup>/<birim>` | Kaynağın onda biri boyutunda, salt okunur bağlanan bir anlık görüntü birimi | `lvcreate --snapshot`, `mount`, `lvremove` | Root ve birim grubunda yer | Hayır |
@@ -33,8 +34,8 @@ Düz SQL dökümü günden güne az değişir; bu yüzden chunk'ları tekilleşt
 
 | Konu | Nerede |
 | --- | --- |
-| Bir veritabanına geri yüklemek | Dökümü geri yükleyip, her dökümde olduğu gibi `psql` ya da `mysql` ile yükleyin |
-| MongoDB gibi diğer veritabanları | Daha sonra; bir iş, bir döküm programının yazdığı klasörü yedekleyebilir |
+| Bir veritabanına geri yüklemek | Dökümü geri yükleyip, her dökümde olduğu gibi `psql`, `mysql` ya da `mongorestore` ile yükleyin |
+| Redis ya da SQLite gibi diğer veritabanları | Daha sonra; bir iş, bir döküm programının yazdığı klasörü yedekleyebilir |
 | "Hayır" işaretli kaynakları gerçek sistemlerde denemek | Her birinin ilk kullanıcılarıyla |
 
 ## 4. Crate'ler

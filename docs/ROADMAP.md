@@ -165,7 +165,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 9 | MCP tools that change the repository ([AGENTS.md](AGENTS.md) §5) | Done |
 | 10 | Finding devices on the local network ([SYNC.md](SYNC.md) §9) | Done |
 | 11 | Mounting a remote without a local repository ([MOUNT.md](MOUNT.md) §5) | Done |
-| 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Waiting |
+| 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Done; tried with MongoDB 8.0 |
 | 13 | NIS2 in reports ([REPORTS.md](REPORTS.md) §6) | Waiting |
 | 14 | A plugin that merges XML ([TEXT.md](TEXT.md) §5) | Waiting |
 | 15 | Trees and search results in pages ([API.md](API.md) §4) | Waiting |

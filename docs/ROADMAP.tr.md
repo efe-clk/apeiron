@@ -165,7 +165,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 9 | Depoyu değiştiren MCP araçları ([AGENTS.tr.md](AGENTS.tr.md) §5) | Tamamlandı |
 | 10 | Yerel ağdaki cihazları bulma ([SYNC.tr.md](SYNC.tr.md) §9) | Tamamlandı |
 | 11 | Yerel depo olmadan bir uzak hedefi bağlama ([MOUNT.tr.md](MOUNT.tr.md) §5) | Tamamlandı |
-| 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Bekliyor |
+| 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Tamamlandı; MongoDB 8.0 ile denendi |
 | 13 | Raporlarda NIS2 ([REPORTS.tr.md](REPORTS.tr.md) §6) | Bekliyor |
 | 14 | XML birleştiren bir eklenti ([TEXT.tr.md](TEXT.tr.md) §5) | Bekliyor |
 | 15 | Ağaçların ve arama sonuçlarının sayfa sayfa dönmesi ([API.tr.md](API.tr.md) §4) | Bekliyor |

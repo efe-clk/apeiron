@@ -17,6 +17,8 @@ pub enum Source {
     Postgres(String),
     /// `mysql:<database>`: `mysqldump`, or `mariadb-dump`.
     Mysql(String),
+    /// `mongodb:<database or connection string>`: `mongodump`.
+    Mongodb(String),
     /// `btrfs:<subvolume>`: a read-only snapshot.
     Btrfs(PathBuf),
     /// `zfs:<dataset>`: a snapshot.
@@ -41,6 +43,7 @@ impl Source {
         Ok(match kind {
             "postgres" => Source::Postgres(target.to_owned()),
             "mysql" => Source::Mysql(target.to_owned()),
+            "mongodb" => Source::Mongodb(target.to_owned()),
             "btrfs" => Source::Btrfs(PathBuf::from(target)),
             "zfs" => Source::Zfs(target.to_owned()),
             "lvm" if target.contains('/') => Source::Lvm(target.to_owned()),
@@ -58,7 +61,7 @@ impl Source {
             "lvm" => return Err("lvm:<group>/<volume>".to_owned()),
             other => {
                 return Err(format!(
-                    "unknown source {other:?}: postgres, mysql, btrfs, zfs, lvm, docker, kubernetes or vss"
+                    "unknown source {other:?}: postgres, mysql, mongodb, btrfs, zfs, lvm, docker, kubernetes or vss"
                 ));
             }
         })
@@ -68,6 +71,7 @@ impl Source {
         match self {
             Source::Postgres(_) => "postgres",
             Source::Mysql(_) => "mysql",
+            Source::Mongodb(_) => "mongodb",
             Source::Btrfs(_) => "btrfs",
             Source::Zfs(_) => "zfs",
             Source::Lvm(_) => "lvm",
@@ -82,6 +86,7 @@ impl Source {
     pub fn default_ref(&self) -> String {
         let name = match self {
             Source::Postgres(t) => database_name(t),
+            Source::Mongodb(t) => mongo_name(t),
             Source::Mysql(t) | Source::Zfs(t) | Source::Lvm(t) | Source::Docker(t) => t.clone(),
             Source::Kubernetes { namespace, claim } => format!("{namespace}-{claim}"),
             Source::Btrfs(p) | Source::Vss(p) => p
@@ -109,6 +114,20 @@ fn database_name(target: &str) -> String {
         .find_map(|kv| kv.strip_prefix("dbname="))
         .unwrap_or(target)
         .to_owned()
+}
+
+/// A MongoDB database's name from a connection string, `all` when it names
+/// none, or the target itself.
+fn mongo_name(target: &str) -> String {
+    match target.split_once("://") {
+        Some((_, rest)) => rest
+            .split_once('/')
+            .map(|(_, path)| path.split('?').next().unwrap_or_default())
+            .filter(|d| !d.is_empty())
+            .unwrap_or("all")
+            .to_owned(),
+        None => target.to_owned(),
+    }
 }
 
 /// Lowercase letters, digits, `.`, `_` and `-` of a ref name.
@@ -263,6 +282,21 @@ pub fn prepare(source: &Source, tmp: &Path, pause: bool) -> Result<Prepared> {
                 "mariadb-dump"
             };
             run(program, &args)?;
+            prepared.path = dir;
+        }
+        Source::Mongodb(target) => {
+            let dir = tmp.join(&id);
+            fs::create_dir(&dir).map_err(|e| failed(&dir.display().to_string(), e))?;
+            prepared.undo.push(Undo::Remove(dir.clone()));
+            let out = format!("--out={}", dir.display());
+            // BSON as it is, not compressed, so it deduplicates from one
+            // dump to the next.
+            let database = if target.contains("://") {
+                format!("--uri={target}")
+            } else {
+                format!("--db={target}")
+            };
+            run("mongodump", &[&out, "--quiet", &database])?;
             prepared.path = dir;
         }
         Source::Btrfs(subvolume) => {
@@ -473,6 +507,15 @@ mod tests {
             ),
             ("postgres:host=db dbname=crm user=me", "postgres/crm"),
             ("mysql:wiki", "mysql/wiki"),
+            ("mongodb:shop", "mongodb/shop"),
+            (
+                "mongodb:mongodb://db:27017/Crm?replicaSet=rs0",
+                "mongodb/crm",
+            ),
+            (
+                "mongodb:mongodb+srv://u@cluster.example.net/",
+                "mongodb/all",
+            ),
             ("btrfs:/srv/photos", "btrfs/photos"),
             ("zfs:tank/home", "zfs/tank-home"),
             ("lvm:vg0/data", "lvm/vg0-data"),
