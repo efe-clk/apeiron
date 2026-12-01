@@ -72,6 +72,9 @@ pub struct SearchOptions {
     pub query: Query,
     /// Most results returned.
     pub limit: usize,
+    /// Results left out before the first one returned, to read the next
+    /// page: the offset of the last one plus its number of results.
+    pub offset: usize,
 }
 
 /// The first line of a file holding the text searched for.
@@ -152,6 +155,7 @@ pub fn search_with(
         text: options.query.text.as_deref().map(str::to_lowercase),
         extractor,
         limit: options.limit,
+        skip: options.offset,
         walked: HashSet::new(),
         reported: HashSet::new(),
         texts: HashMap::new(),
@@ -292,6 +296,8 @@ struct Searcher<'a> {
     text: Option<String>,
     extractor: Option<&'a dyn TextExtractor>,
     limit: usize,
+    /// Results still to leave out before the page starts.
+    skip: usize,
     /// Folders already walked, by path and tree.
     walked: HashSet<(Name, ObjectId)>,
     /// Versions already reported, by path.
@@ -323,17 +329,22 @@ impl Searcher<'_> {
                     EntryKind::Symlink { target } => Version::Link(target.clone()),
                 };
                 if self.reported.insert((path.clone(), version)) {
-                    if self.out.hits.len() == self.limit {
-                        self.out.truncated = true;
-                        return Ok(());
+                    if self.skip > 0 {
+                        // Before the page that is asked for.
+                        self.skip -= 1;
+                    } else {
+                        if self.out.hits.len() == self.limit {
+                            self.out.truncated = true;
+                            return Ok(());
+                        }
+                        self.out.hits.push(SearchHit {
+                            path: path.clone(),
+                            entry: EntryInfo::from(&entry),
+                            snapshot,
+                            time,
+                            line,
+                        });
                     }
-                    self.out.hits.push(SearchHit {
-                        path: path.clone(),
-                        entry: EntryInfo::from(&entry),
-                        snapshot,
-                        time,
-                        line,
-                    });
                 }
             }
             if let EntryKind::Directory { tree } = &entry.kind {

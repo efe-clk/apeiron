@@ -150,6 +150,32 @@ pub struct ListRequest {
     pub path: Name,
 }
 
+/// One page of the entries at a path of a snapshot (API.md §4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ListPageRequest {
+    pub snapshot: String,
+    #[serde(default)]
+    pub path: Name,
+    /// The entries come after this name; from the first when absent.
+    #[serde(default)]
+    pub after: Option<Name>,
+    /// Maximum number of entries in one page.
+    #[serde(default = "default_list_limit")]
+    pub limit: usize,
+}
+
+fn default_list_limit() -> usize {
+    1000
+}
+
+/// Entries in name order, and the name the next page comes after.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ListPage {
+    pub entries: Vec<crate::EntryInfo>,
+    /// `None` at the last entry.
+    pub next: Option<Name>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DiffRequest {
     pub from: String,
@@ -454,6 +480,10 @@ pub struct SearchRequest {
     /// Most results returned.
     #[serde(default = "default_search_limit")]
     pub limit: usize,
+    /// Results left out first, to read the next page: the offset of the
+    /// page before plus its number of results (API.md §4).
+    #[serde(default)]
+    pub offset: usize,
 }
 
 fn default_search_limit() -> usize {
@@ -467,6 +497,7 @@ impl SearchRequest {
             history: false,
             query,
             limit: default_search_limit(),
+            offset: 0,
         }
     }
 }

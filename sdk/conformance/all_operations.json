@@ -14,6 +14,7 @@
     {"call": "operations", "request": {"limit": 2}},
     {"call": "diff_text", "request": {"from": "main~1", "to": "main"}},
     {"call": "duplicates", "request": {"snapshot": "main~1"}},
+    {"call": "list_page", "request": {"snapshot": "main", "limit": 1}, "expect": {"next": "a.txt"}},
     {"call": "create_ref", "request": {"name": "side", "snapshot": "main~1"}},
     {"call": "open_review", "request": {"from": "main", "into": "side", "title": "Bring side up", "author": "ayse"}, "expect": {"state": "open", "ready": false}},
     {"call": "reviews", "request": {}, "expect": [{"title": "Bring side up", "author": "ayse"}]},

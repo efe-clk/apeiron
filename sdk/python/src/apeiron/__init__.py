@@ -600,6 +600,15 @@ class Repository:
     def list(self, snapshot: str, path: str = "") -> list:
         return self.call("list", snapshot=snapshot, path=path)
 
+    def list_page(
+        self, snapshot: str, path: str = "", after: Optional[str] = None, limit: int = 1000
+    ) -> Record:
+        """One page of the entries at `path`, in name order; the next page
+        comes after `next`."""
+        return self.call(
+            "list_page", snapshot=snapshot, path=path, after=after, limit=limit
+        )
+
     def duplicates(self, snapshot: str = "main", smallest: int = 0) -> list:
         return self.call("duplicates", snapshot=snapshot, smallest=smallest)
 

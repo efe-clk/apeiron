@@ -1020,3 +1020,68 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     files
 }
+
+/// A folder's entries and search results come page by page (API.md §4).
+#[test]
+fn listings_and_search_results_come_in_pages() {
+    use apeiron::{ListPageRequest, Query};
+    let s = setup();
+    for i in 0..5 {
+        fs::write(s.root.join(format!("src/f{i}.txt")), format!("note {i}")).unwrap();
+    }
+    backup(&s, "many");
+    let mut names = Vec::new();
+    let mut after = None;
+    loop {
+        let page = s
+            .repo
+            .list_page(&ListPageRequest {
+                snapshot: "main".to_owned(),
+                path: Default::default(),
+                after: after.clone(),
+                limit: 2,
+            })
+            .unwrap();
+        assert!(page.entries.len() <= 2);
+        names.extend(page.entries.iter().map(|e| e.name.to_string()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(
+        names,
+        [
+            "a.txt", "f0.txt", "f1.txt", "f2.txt", "f3.txt", "f4.txt", "sub"
+        ]
+    );
+
+    let query = Query {
+        text: Some("note".to_owned()),
+        ..Query::default()
+    };
+    let all = s
+        .repo
+        .search(SearchRequest::new(query.clone()))
+        .unwrap()
+        .wait()
+        .unwrap();
+    assert_eq!(all.hits.len(), 5);
+    let mut paged = Vec::new();
+    let mut offset = 0;
+    loop {
+        let mut request = SearchRequest::new(query.clone());
+        request.limit = 2;
+        request.offset = offset;
+        let page = s.repo.search(request).unwrap().wait().unwrap();
+        offset += page.hits.len();
+        paged.extend(page.hits.into_iter().map(|h| h.path));
+        if !page.truncated {
+            break;
+        }
+    }
+    assert_eq!(
+        paged,
+        all.hits.into_iter().map(|h| h.path).collect::<Vec<_>>()
+    );
+}

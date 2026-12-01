@@ -14,8 +14,9 @@ use crate::report::{ComplianceReport, ReportRequest};
 use crate::spec;
 use crate::types::{
     AddedKey, CloneReport, CloneRequest, ClonedRef, DeleteRefRequest, DiffRequest, ExportRequest,
-    GitRequest, ListRequest, LogPage, LogRequest, OpenRemoteRequest, RefInfo, RepoInfo,
-    RestoreRequest, RestoreTestRequest, SnapshotInfo, SyncRequest, TransferRequest,
+    GitRequest, ListPage, ListPageRequest, ListRequest, LogPage, LogRequest, OpenRemoteRequest,
+    RefInfo, RepoInfo, RestoreRequest, RestoreTestRequest, SnapshotInfo, SyncRequest,
+    TransferRequest,
 };
 use crate::types::{
     CreateRefRequest, DuplicatesRequest, MergeRequest, MirrorReport, MirroredRef, RemoteGcRequest,
@@ -841,6 +842,22 @@ impl Repository {
         Ok(services::list(&core, &snapshot, request.path.as_bytes())?)
     }
 
+    /// One page of the entries at a path, in name order (API.md §4).
+    pub fn list_page(&self, request: &ListPageRequest) -> Result<ListPage> {
+        let mut entries = self.list(&ListRequest {
+            snapshot: request.snapshot.clone(),
+            path: request.path.clone(),
+        })?;
+        entries.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
+        if let Some(after) = &request.after {
+            entries.retain(|e| e.name.as_bytes() > after.as_bytes());
+        }
+        let limit = request.limit.max(1);
+        let next = (entries.len() > limit).then(|| entries[limit - 1].name.clone());
+        entries.truncate(limit);
+        Ok(ListPage { entries, next })
+    }
+
     /// Writes the content of the file at a path to `out`, as a stream, and
     /// returns its size; a folder or a link there is `invalid_input`.
     pub fn read_file(&self, request: &ListRequest, out: impl std::io::Write) -> Result<u64> {
@@ -981,6 +998,7 @@ impl Repository {
                 history: request.history,
                 query: request.query,
                 limit: request.limit,
+                offset: request.offset,
             };
             Ok(services::search_with(&core, &options, extractor, ctl)?)
         })

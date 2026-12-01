@@ -76,7 +76,7 @@ Cancellation is safe by construction: objects become visible only after they are
 | --- | --- | --- |
 | Streams, not buffers | File content goes in and out as streams (`Read`/`Write` in Rust); content is never loaded into memory whole | Done in the Rust API and the C ABI ([SDK.md](SDK.md) §2.3) |
 | Bounded memory | Memory use is independent of file size; target under 256 MB while adding a 10 GB file on a Raspberry Pi 4 ([VISION.md](VISION.md)) | 134 MiB adding a 10 GiB file on a stronger computer ([PERFORMANCE.md](PERFORMANCE.md)); not measured on a Raspberry Pi 4 |
-| Lazy listing | History, trees and search results are returned as iterators or pages, not as one big list | In progress (history is paged; trees and search results are lists, search with a limit) |
+| Lazy listing | History, trees and search results are returned as iterators or pages, not as one big list | Done: `log` pages by `next`, `list_page` by the name the next page comes after, `search` by `offset` and `limit`; `list` still gives a whole folder |
 
 ## 5. Error types
 
@@ -171,6 +171,7 @@ Every operation takes one plain request value and returns one plain result value
 | `restore_test` | snapshot, bytes to restore (default 100 MiB) | `RestoreTestReport`: files and bytes restored and checked, damaged files | Yes |
 | `log` | start snapshot, maximum count, optional text the message, author, host or metadata must hold (ignoring case; the count then counts matches) | `LogPage`: snapshots, newest first, and where the next page starts | No |
 | `list` | snapshot, path | `Vec<EntryInfo>`: name, kind, size, mode, mtime | No |
+| `list_page` | snapshot, path, after (a name), limit (default 1000) | `ListPage`: the entries after `after` in name order, at most `limit`, and `next`, the name the next page comes after, absent at the end | No |
 | `read_file` | snapshot, path of a file | the file's size; its content is written to a `Write` as it is read, so it is not in the JSON API ([SHARE.md](SHARE.md)) | No |
 | `diff` | two snapshots | `Vec<Change>`: path and added, removed or modified | No |
 | `diff_text` | two snapshots | `Vec<TextDiff>`: path, kind, and the changed lines a plugin shows or why it could not ([TEXT.md](TEXT.md)) | No |
@@ -193,7 +194,7 @@ Every operation takes one plain request value and returns one plain result value
 | `cherry_pick` | snapshot spec to pick, ref to move (default `main`), message, author, dry run | `MergeReport` with the action `up_to_date` or `picked` ([BRANCH.md](BRANCH.md) §4) | No |
 | `reviews`, `review`, `open_review`, `note_review`, `merge_review` | which reviews (`all`); an id; from, into, title, text, author; id, action (`comment`, `approve`, `request_changes` or `close`), text, path, author; id, message, author | `Review`: id, title, refs, author, state, the snapshot under review, approvals, requests for changes, whether it is ready and every step; `merge_review` gives `ReviewMerged` with the `MergeReport` too ([REVIEW.md](REVIEW.md)) | No |
 | `rebase` | snapshot spec to build on (`from`), ref to move (`into`), author, dry run | `MergeReport` with the action `up_to_date`, `fast_forward` or `rebased` ([BRANCH.md](BRANCH.md) §5) | No |
-| `search` | snapshot spec (absent: `main`, or every ref with history), history, name pattern, text, larger, smaller, after, before, tags, limit (default 1000) | `SearchReport`: hits (path, entry, the newest snapshot holding that version and its time, the first line with the text), whether there were more, snapshots searched, files too large for text, files a plugin could not read ([SEARCH.md](SEARCH.md)); `invalid_input` without a criterion | Yes |
+| `search` | snapshot spec (absent: `main`, or every ref with history), history, name pattern, text, larger, smaller, after, before, tags, limit (default 1000), offset (results left out first, for the next page: the offset before plus the results it gave) | `SearchReport`: hits (path, entry, the newest snapshot holding that version and its time, the first line with the text), whether there were more, snapshots searched, files too large for text, files a plugin could not read ([SEARCH.md](SEARCH.md)); `invalid_input` without a criterion | Yes |
 | `open_file` with `FileReader::read_at` | snapshot spec and path; an offset and a buffer | The bytes from that offset, fetching only the chunks they are in ([MOUNT.md](MOUNT.md) §3) | No |
 | `sizes` | snapshot specs | `Vec<u64>`: the total size of the files of each, for quotas ([USERS.md](USERS.md) §2.1) | No |
 | `duplicates` | snapshot spec, smallest size (default 0; empty files are always left out) | `Vec<Duplicate>`: size of one copy and two or more paths, the groups whose extra copies take the most room first ([SEARCH.md](SEARCH.md) §5) | No |

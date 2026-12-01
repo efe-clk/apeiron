@@ -46,6 +46,7 @@ impl Setup {
             history,
             query,
             limit: 100,
+            offset: 0,
         };
         search(&self.repo, &options, &Control::new()).unwrap()
     }
@@ -212,6 +213,7 @@ fn the_limit_stops_the_search_and_an_empty_query_is_refused() {
         history: false,
         query: pattern("*"),
         limit: 3,
+        offset: 0,
     };
     let out = search(&s.repo, &options, &Control::new()).unwrap();
     assert_eq!(out.hits.len(), 3);

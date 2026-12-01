@@ -1712,6 +1712,67 @@
       },
       "type": "object"
     },
+    "ListPage": {
+      "description": "Entries in name order, and the name the next page comes after.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/EntryInfo"
+          },
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`None` at the last entry."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "ListPageRequest": {
+      "description": "One page of the entries at a path of a snapshot (API.md §4).",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The entries come after this name; from the first when absent."
+        },
+        "limit": {
+          "default": 1000,
+          "description": "Maximum number of entries in one page.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "$ref": "#/$defs/Name",
+          "default": ""
+        },
+        "snapshot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot"
+      ],
+      "type": "object"
+    },
     "ListRequest": {
       "properties": {
         "path": {
@@ -3478,6 +3539,13 @@
         "name": {
           "type": "string"
         },
+        "offset": {
+          "default": 0,
+          "description": "Results left out first, to read the next page: the offset of the\npage before plus its number of results (API.md §4).",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
         "pattern": {
           "default": null,
           "description": "A name, or with `/` a whole path; `*` and `?` as wildcards, ignoring case.",
@@ -3576,6 +3644,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Results left out first, to read the next page: the offset of the\npage before plus its number of results (API.md §4).",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
         },
         "pattern": {
           "default": null,
@@ -3763,6 +3838,13 @@
         "limit": {
           "default": 1000,
           "description": "Most results returned.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Results left out first, to read the next page: the offset of the\npage before plus its number of results (API.md §4).",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -4763,6 +4845,15 @@
           "$ref": "#/$defs/EntryInfo"
         },
         "type": "array"
+      }
+    },
+    "list_page": {
+      "long": false,
+      "request": {
+        "$ref": "#/$defs/ListPageRequest"
+      },
+      "result": {
+        "$ref": "#/$defs/ListPage"
       }
     },
     "log": {

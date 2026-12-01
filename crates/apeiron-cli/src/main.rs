@@ -3933,6 +3933,7 @@ fn run(cli: Cli, out: &Output) -> Result<u8, Failure> {
                     history: false,
                     query: Query::default(),
                     limit: 1000,
+                    offset: 0,
                 },
             };
             let q = &mut request.query;
