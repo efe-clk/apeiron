@@ -147,3 +147,32 @@ Proje sahibi 2026-11-20'de hem kişisel geliştiriciler hem kurumlar için bu ö
 | `0.14.0` | OpenTelemetry izleri ([DAEMON.tr.md](DAEMON.tr.md) §9) | Tamamlandı; Jaeger 2.11 ile denendi |
 
 Bu listede olmayanlar: proje sahibinin seçeceği bir üçüncü taraf gerektiren dış güvenlik denetimi ve format 2. sürüme geçene kadar bekleyen format yükseltme aracı (§8). Sürümler yalnızca Sigstore ile imzalanır, bu yüzden macOS ve Windows yine uyarır; crates.io'ya yayımlama ertelenmiş kalır.
+
+## 10. Ertelenmiş işler
+
+Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla, küçükten büyüğe yapılmasını istedi. Paket oluşturma ve yayımlama bekler; bir cihaz, hesap ya da üçüncü taraf gerektiren işler de bekler: Raspberry Pi 4'te ölçüm, AUR, Chocolatey, winget ve Flathub paketleri, Google Cloud KMS denemesi, kurumsal pilot ve dış güvenlik denetimi. Format yükseltme aracı format 2. sürüme geçene kadar bekler. Bu işler için sürüm etiketlenmez.
+
+| # | İş | Durum |
+| --- | --- | --- |
+| 1 | `restore --overwrite` ([CLI.tr.md](CLI.tr.md) §8) | Tamamlandı |
+| 2 | Saklama sayfasında yasal saklama kilitleri ([ARCHIVE.tr.md](ARCHIVE.tr.md) §6) | Tamamlandı |
+| 3 | RAR arşivlerini içe aktarma ([CLI.tr.md](CLI.tr.md) §4.2) | Tamamlandı |
+| 4 | Daha çok olayın kancaları ([PLUGIN.tr.md](PLUGIN.tr.md) §7) | Bekliyor |
+| 5 | AWS profilleri, tek oturum açma ve sunucu rolleri; Google Cloud servis hesabı dosyaları ([KEYS.tr.md](KEYS.tr.md) §4) | Bekliyor |
+| 6 | SAML ile tek oturum kapatma ([IDENTITY.tr.md](IDENTITY.tr.md) §7) | Bekliyor |
+| 7 | Zorunlu onaylar ve tek satıra yorum ([REVIEW.tr.md](REVIEW.tr.md) §5) | Bekliyor |
+| 8 | İş içindeki adımlar ve çağırandan gelen iz bağlamı ([DAEMON.tr.md](DAEMON.tr.md) §10) | Bekliyor |
+| 9 | Depoyu değiştiren MCP araçları ([AGENTS.tr.md](AGENTS.tr.md) §5) | Bekliyor |
+| 10 | Yerel ağdaki cihazları bulma ([SYNC.tr.md](SYNC.tr.md) §9) | Bekliyor |
+| 11 | Yerel depo olmadan bir uzak hedefi bağlama ([MOUNT.tr.md](MOUNT.tr.md) §5) | Bekliyor |
+| 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Bekliyor |
+| 13 | Raporlarda NIS2 ([REPORTS.tr.md](REPORTS.tr.md) §6) | Bekliyor |
+| 14 | XML birleştiren bir eklenti ([TEXT.tr.md](TEXT.tr.md) §5) | Bekliyor |
+| 15 | Ağaçların ve arama sonuçlarının sayfa sayfa dönmesi ([API.tr.md](API.tr.md) §4) | Bekliyor |
+| 16 | Senkron ve doğrulama kurallarının politika olması ([ARCHITECTURE.tr.md](ARCHITECTURE.tr.md)) | Bekliyor |
+| 17 | Dışa aktarıcı eklentiler ve tür sürücülerinde önizleme ([ARCHITECTURE.tr.md](ARCHITECTURE.tr.md)) | Bekliyor |
+| 18 | Yazılı bir sürümleme politikası ([API.tr.md](API.tr.md) §6) | Bekliyor |
+| 19 | Bayt bayt aynı `apeiron` ikilisi (§9, `0.6.0`) | Bekliyor |
+| 20 | macOS ve Windows'ta `apeiron mount` ([MOUNT.tr.md](MOUNT.tr.md) §5) | Bekliyor |
+| 21 | Go, C#, Java/Kotlin, Swift, JavaScript/TypeScript ve Zig SDK'ları ([SDK.tr.md](SDK.tr.md)) | Bekliyor |
+| 22 | MySQL, ZFS, LVM ve Kubernetes'i bu bilgisayarın izin verdiği yerde denemek ([CONSISTENT.tr.md](CONSISTENT.tr.md)) | Bekliyor |

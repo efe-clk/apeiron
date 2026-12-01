@@ -147,3 +147,32 @@ The owner asked on 2026-11-20 for these features, for personal developers and or
 | `0.14.0` | OpenTelemetry traces ([DAEMON.md](DAEMON.md) §9) | Done; tried with Jaeger 2.11 |
 
 Not in this list: an external security audit, which needs a third party the owner chooses, and the format upgrade tool, which waits for format version 2 (§8). Releases are signed with Sigstore only, so macOS and Windows still warn about them; publishing to crates.io stays postponed.
+
+## 10. Deferred work items
+
+The owner asked on 2026-12-01 for the work items the documents leave for later, in this order, from small to large. Making and publishing packages waits, and so do the items that need a device, an account or a third party: measuring on a Raspberry Pi 4, the AUR, Chocolatey, winget and Flathub packages, trying Google Cloud KMS, the enterprise pilot and the external security audit. The format upgrade tool still waits for format version 2. No version is tagged for these items.
+
+| # | Work item | Status |
+| --- | --- | --- |
+| 1 | `restore --overwrite` ([CLI.md](CLI.md) §8) | Done |
+| 2 | Legal holds on the Retention page ([ARCHIVE.md](ARCHIVE.md) §6) | Done |
+| 3 | Importing RAR archives ([CLI.md](CLI.md) §4.2) | Done |
+| 4 | Hooks of more events ([PLUGIN.md](PLUGIN.md) §7) | Waiting |
+| 5 | AWS profiles, single sign-on and instance roles; Google Cloud service account files ([KEYS.md](KEYS.md) §4) | Waiting |
+| 6 | Single Logout of SAML ([IDENTITY.md](IDENTITY.md) §7) | Waiting |
+| 7 | Required approvals and comments on one line ([REVIEW.md](REVIEW.md) §5) | Waiting |
+| 8 | Spans inside a job and trace context from a caller ([DAEMON.md](DAEMON.md) §10) | Waiting |
+| 9 | MCP tools that change the repository ([AGENTS.md](AGENTS.md) §5) | Waiting |
+| 10 | Finding devices on the local network ([SYNC.md](SYNC.md) §9) | Waiting |
+| 11 | Mounting a remote without a local repository ([MOUNT.md](MOUNT.md) §5) | Waiting |
+| 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Waiting |
+| 13 | NIS2 in reports ([REPORTS.md](REPORTS.md) §6) | Waiting |
+| 14 | A plugin that merges XML ([TEXT.md](TEXT.md) §5) | Waiting |
+| 15 | Trees and search results in pages ([API.md](API.md) §4) | Waiting |
+| 16 | Sync and verification rules as policy ([ARCHITECTURE.md](ARCHITECTURE.md)) | Waiting |
+| 17 | Exporter plugins and previews of type drivers ([ARCHITECTURE.md](ARCHITECTURE.md)) | Waiting |
+| 18 | A written versioning policy ([API.md](API.md) §6) | Waiting |
+| 19 | A byte-identical `apeiron` binary (§9, `0.6.0`) | Waiting |
+| 20 | `apeiron mount` on macOS and Windows ([MOUNT.md](MOUNT.md) §5) | Waiting |
+| 21 | SDKs for Go, C#, Java/Kotlin, Swift, JavaScript/TypeScript and Zig ([SDK.md](SDK.md)) | Waiting |
+| 22 | Trying MySQL, ZFS, LVM and Kubernetes where this computer can ([CONSISTENT.md](CONSISTENT.md)) | Waiting |
