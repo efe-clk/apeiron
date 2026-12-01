@@ -167,7 +167,7 @@ The owner asked on 2026-12-01 for the work items the documents leave for later, 
 | 11 | Mounting a remote without a local repository ([MOUNT.md](MOUNT.md) §5) | Done |
 | 12 | MongoDB dumps ([CONSISTENT.md](CONSISTENT.md) §3) | Done; tried with MongoDB 8.0 |
 | 13 | NIS2 in reports ([REPORTS.md](REPORTS.md) §6) | Done |
-| 14 | A plugin that merges XML ([TEXT.md](TEXT.md) §5) | Waiting |
+| 14 | A plugin that merges XML ([TEXT.md](TEXT.md) §5) | Done, in the text plugin |
 | 15 | Trees and search results in pages ([API.md](API.md) §4) | Waiting |
 | 16 | Sync and verification rules as policy ([ARCHITECTURE.md](ARCHITECTURE.md)) | Waiting |
 | 17 | Exporter plugins and previews of type drivers ([ARCHITECTURE.md](ARCHITECTURE.md)) | Waiting |

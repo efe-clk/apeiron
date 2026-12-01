@@ -76,6 +76,7 @@ pub fn merge(base: Option<&[u8]>, ours: &[u8], theirs: &[u8]) -> Option<Vec<u8>>
     match diffy::merge(base, ours, theirs) {
         Ok(merged) => Some(merged.into_bytes()),
         Err(_) => merge_json(base, ours, theirs)
+            .or_else(|| merge_xml(base, ours, theirs))
             .or_else(|| merge_yaml(base, ours, theirs))
             .or_else(|| merge_markdown(base, ours, theirs)),
     }
@@ -171,6 +172,162 @@ fn merge_yaml(base: &str, ours: &str, theirs: &str) -> Option<Vec<u8>> {
         &yaml_blocks(ours)?,
         &yaml_blocks(theirs)?,
     )
+}
+
+/// The end of the markup that starts at `at` with `<`: a comment, a
+/// processing instruction, CDATA, a declaration or a tag, quotes inside a
+/// tag respected. `None` when it does not end.
+fn markup_end(text: &str, at: usize) -> Option<usize> {
+    let rest = &text[at..];
+    let closing = |end: &str| rest.find(end).map(|i| at + i + end.len());
+    if rest.starts_with("<!--") {
+        return closing("-->");
+    }
+    if rest.starts_with("<![CDATA[") {
+        return closing("]]>");
+    }
+    if rest.starts_with("<?") {
+        return closing("?>");
+    }
+    if rest.starts_with("<!") {
+        // A declaration, with an internal subset in brackets.
+        return match (rest.find('['), rest.find('>')) {
+            (Some(b), Some(g)) if b < g => closing("]>"),
+            _ => closing(">"),
+        };
+    }
+    let mut quote = None;
+    for (i, c) in rest.char_indices().skip(1) {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(q), c) if c == q => quote = None,
+            (None, '>') => return Some(at + i + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The end of the element whose start tag is at `at`, nested elements of
+/// any name counted.
+fn element_end(text: &str, at: usize) -> Option<usize> {
+    let end = markup_end(text, at)?;
+    if text[..end].ends_with("/>") {
+        return Some(end);
+    }
+    let (mut depth, mut pos) = (1usize, end);
+    while depth > 0 {
+        pos += text[pos..].find('<')?;
+        let next = markup_end(text, pos)?;
+        let tag = &text[pos..next];
+        if tag.starts_with("</") {
+            depth -= 1;
+        } else if !tag.starts_with("<!") && !tag.starts_with("<?") && !tag.ends_with("/>") {
+            depth += 1;
+        }
+        pos = next;
+    }
+    Some(pos)
+}
+
+/// What tells an element apart from its siblings: its name, and the value
+/// of its `id`, `name` or `key` attribute when it has one.
+fn element_key(tag: &str) -> String {
+    let name: String = tag[1..]
+        .chars()
+        .take_while(|c| !c.is_whitespace() && *c != '>' && *c != '/')
+        .collect();
+    for attribute in ["id", "name", "key"] {
+        for quote in ['"', '\''] {
+            let marker = format!(" {attribute}={quote}");
+            if let Some(i) = tag.find(&marker) {
+                let value = &tag[i + marker.len()..];
+                if let Some(end) = value.find(quote) {
+                    return format!("{name}[{attribute}={}]", &value[..end]);
+                }
+            }
+        }
+    }
+    name
+}
+
+/// Splits an XML document into keyed sections (TEXT.md §2): everything up
+/// to the root's start tag, each child element of the root with the
+/// whitespace and comments before it, and the rest from the root's end
+/// tag. `None` for text that is not such a document, for a root holding
+/// text beside its elements, or for two children that cannot be told apart.
+fn xml_blocks(text: &str) -> Option<Vec<(String, &str)>> {
+    let mut pos = text.len()
+        - text
+            .trim_start_matches(['\u{feff}', ' ', '\t', '\r', '\n'])
+            .len();
+    // The prolog: a declaration, comments, processing instructions.
+    loop {
+        if !text[pos..].starts_with('<') {
+            return None;
+        }
+        let rest = &text[pos..];
+        if rest.starts_with("<?") || rest.starts_with("<!") {
+            pos = markup_end(text, pos)?;
+            pos += text[pos..].len() - text[pos..].trim_start().len();
+            continue;
+        }
+        break;
+    }
+    let root_end = markup_end(text, pos)?;
+    if text[..root_end].ends_with("/>") {
+        return None;
+    }
+    // A section ends with the rest of its last line, so sections join as
+    // they were cut.
+    let line_end = |end: usize| {
+        let rest = &text[end..];
+        let blank = rest.len() - rest.trim_start_matches([' ', '\t', '\r']).len();
+        if rest[blank..].starts_with('\n') {
+            end + blank + 1
+        } else {
+            end
+        }
+    };
+    let root_end = line_end(root_end);
+    let mut out: Vec<(String, &str)> = vec![(String::new(), &text[..root_end])];
+    let mut start = root_end;
+    let mut at = root_end;
+    loop {
+        at += text[at..].len() - text[at..].trim_start().len();
+        let rest = &text[at..];
+        if rest.starts_with("</") {
+            break;
+        }
+        if rest.starts_with("<!--") || rest.starts_with("<?") {
+            at = markup_end(text, at)?;
+            continue;
+        }
+        if !rest.starts_with('<') || rest.starts_with("<![CDATA[") {
+            // Text beside the elements: no safe place to cut.
+            return None;
+        }
+        let end = line_end(element_end(text, at)?);
+        let tag_end = markup_end(text, at)?;
+        out.push((element_key(&text[at..tag_end]), &text[start..end]));
+        (start, at) = (end, end);
+    }
+    out.push(("\u{0}end".to_owned(), &text[start..]));
+    let mut keys: Vec<&str> = out.iter().map(|(k, _)| k.as_str()).collect();
+    keys.sort_unstable();
+    let before = keys.len();
+    keys.dedup();
+    (keys.len() == before).then_some(out)
+}
+
+/// Joins two changed XML documents child by child of the root when their
+/// lines collide (TEXT.md §2), as Markdown sections are joined.
+fn merge_xml(base: &str, ours: &str, theirs: &str) -> Option<Vec<u8>> {
+    let (b, o, t) = (xml_blocks(base)?, xml_blocks(ours)?, xml_blocks(theirs)?);
+    fn view<'a>(v: &'a [(String, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        v.iter().map(|(k, s)| (k.as_str(), *s)).collect()
+    }
+    merge_sections(&view(&b), &view(&o), &view(&t))
 }
 
 /// Joins texts split into keyed sections: one changed on one side is taken
@@ -508,6 +665,45 @@ mod tests {
         // headings cannot be told apart.
         assert_eq!(sections("```\n# x\n```\n# y\n").map(|s| s.len()), Some(2));
         assert_eq!(sections("# x\na\n# x\n"), None);
+    }
+
+    #[test]
+    fn xml_children_changed_on_both_sides_are_joined() {
+        let base = "<?xml version=\"1.0\"?>\n<!-- app -->\n<config>\n  <server id=\"a\" port=\"80\"/>\n  <server id=\"b\" port=\"81\"/>\n  <log level=\"info\"/>\n</config>\n";
+        // Next to each other, the changes collide line by line.
+        let ours = base.replace("\"80\"", "\"8080\"");
+        let theirs = base.replace("\"81\"", "\"8181\"").replace(
+            "port=\"80\"/>",
+            "port=\"80\"/>\n  <cache>\n    <size>1</size>\n  </cache>",
+        );
+        assert!(diffy::merge(base, &ours, &theirs).is_err());
+        assert_eq!(
+            m(base, &ours, &theirs).as_deref(),
+            Some(
+                base.replace("\"81\"", "\"8181\"")
+                    .replace(
+                        "port=\"80\"/>",
+                        "port=\"8080\"/>\n  <cache>\n    <size>1</size>\n  </cache>"
+                    )
+                    .as_str()
+            )
+        );
+        // The same element changed differently still conflicts.
+        assert_eq!(
+            m(
+                base,
+                &base.replace("\"80\"", "\"1\"").replace("info", "debug"),
+                &base.replace("\"80\"", "\"2\"")
+            ),
+            None
+        );
+        // Text beside elements, or two children alike, is not split.
+        assert_eq!(xml_blocks("<a>words <b/></a>"), None);
+        assert_eq!(xml_blocks("<a><b/><b/></a>"), None);
+        assert_eq!(xml_blocks("not xml"), None);
+        let blocks = xml_blocks("<a>\n<b x='>'><c/></b><!-- note --><d name=\"n\"/></a>").unwrap();
+        let keys: Vec<&str> = blocks.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["", "b", "d[name=n]", "\u{0}end"]);
     }
 
     #[test]

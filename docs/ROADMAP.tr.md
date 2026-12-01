@@ -167,7 +167,7 @@ Proje sahibi 2026-12-01'de belgelerin sonraya bıraktığı işlerin bu sırayla
 | 11 | Yerel depo olmadan bir uzak hedefi bağlama ([MOUNT.tr.md](MOUNT.tr.md) §5) | Tamamlandı |
 | 12 | MongoDB dökümleri ([CONSISTENT.tr.md](CONSISTENT.tr.md) §3) | Tamamlandı; MongoDB 8.0 ile denendi |
 | 13 | Raporlarda NIS2 ([REPORTS.tr.md](REPORTS.tr.md) §6) | Tamamlandı |
-| 14 | XML birleştiren bir eklenti ([TEXT.tr.md](TEXT.tr.md) §5) | Bekliyor |
+| 14 | XML birleştiren bir eklenti ([TEXT.tr.md](TEXT.tr.md) §5) | Tamamlandı, metin eklentisinde |
 | 15 | Ağaçların ve arama sonuçlarının sayfa sayfa dönmesi ([API.tr.md](API.tr.md) §4) | Bekliyor |
 | 16 | Senkron ve doğrulama kurallarının politika olması ([ARCHITECTURE.tr.md](ARCHITECTURE.tr.md)) | Bekliyor |
 | 17 | Dışa aktarıcı eklentiler ve tür sürücülerinde önizleme ([ARCHITECTURE.tr.md](ARCHITECTURE.tr.md)) | Bekliyor |
